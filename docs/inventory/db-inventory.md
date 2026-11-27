@@ -70,7 +70,7 @@ revoke `anon` (09 §2).
 
 ## Client usage
 
-### Public functions callable by clients but not referenced in `src/`: 40
+### Public functions callable by clients but not referenced in `src/`: 41
 
 Candidates to revoke (M1-08). Some may be called from SQL, cron or the Test Lab only: check
 before removing. Reference matching is by quoted name, so dynamic names built from strings
@@ -114,6 +114,7 @@ are still found.
 - `set_wheels_up(p_trip uuid, p_date date, p_time text)`
 - `trip_squad_messages(p_trip uuid)`
 - `unlock_big_group(p_trip uuid)`
+- `unlock_extra_seats(p_trip uuid)`
 - `unlock_trip(p_trip uuid, p_headcount integer)`
 - `weekly_question_status(p_trip uuid)`
 

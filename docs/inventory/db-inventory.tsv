@@ -539,7 +539,7 @@ function	public	trip_squad_messages	p_trip uuid	f	true				EXECUTE		2026100202011
 function	public	trip_standings	p_trip uuid, p_season text	f	true				EXECUTE		20261030100000_m3_points_ledger.sql	1	1	src/data/live.ts
 function	public	undo_cost_payment	p_item uuid, p_user uuid, p_amount_cents bigint, p_reason text	f	true				EXECUTE		20261002095557_4b31fb84-db5e-44a8-8f11-686a2029298f.sql	1	1	src/features/at-home/TripCosts.tsx
 function	public	unlock_big_group	p_trip uuid	f	true				EXECUTE		20261002022825_07b81448-6efe-4855-90a0-76ffec10d339.sql	1	0	
-function	public	unlock_extra_seats	p_trip uuid	t	true				EXECUTE		20261005154302_ba6aa404-5943-406c-862e-1dfa2ed6565a.sql	2	1	src/features/trip/SeatCap.tsx
+function	public	unlock_extra_seats	p_trip uuid	t	true				EXECUTE		20261126120000_retire_extra_seats_addon.sql	3	0	
 function	public	unlock_trip	p_trip uuid, p_headcount integer	f	true				EXECUTE		20261002034338_5eeea1c2-c81e-46ba-8a29-93d610005276.sql	1	0	
 function	public	use_ai_quota	p_kind text, p_trip uuid	f	true				EXECUTE		20261002070906_8ff32319-0fd9-4971-bf7d-15961bfe9af5.sql	2	1	src/lib/ai-quota.server.ts
 function	public	use_captain_pass	p_trip uuid, p_week integer	f	true				EXECUTE		20261002064146_d6694141-2653-428c-9c3f-fa6bbc1b46bc.sql	1	1	src/features/at-home/HostSwaps.tsx
