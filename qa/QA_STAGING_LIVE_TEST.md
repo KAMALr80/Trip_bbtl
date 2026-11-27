@@ -11,7 +11,7 @@ Staging does **not** run the latest code. Its bundles lack the copy that batch 1
 
 ## Multiplayer: 26 / 26 PASS
 
-A throwaway crew trip was created by jay@, used, and deleted by jay@ at the end of each run. Log: [evidence/logs/staging-multiplayer-live.log](evidence/logs/staging-multiplayer-live.log)
+A throwaway crew trip was created by jay@, used, and deleted by jay@ at the end of each run. Log: evidence/logs/staging-multiplayer-live.log (not kept in the repo)
 
 | ID | Check (PDF p.4, 7, 11) | Result |
 |---|---|---|
@@ -49,7 +49,7 @@ A throwaway crew trip was created by jay@, used, and deleted by jay@ at the end 
 
 ## Screens on staging (signed out and as jay@)
 
-Log: [evidence/logs/staging-ui-live.log](evidence/logs/staging-ui-live.log). Screenshots: [evidence/screenshots/staging](evidence/screenshots/staging). **0 console or network errors** across the pass.
+Log: evidence/logs/staging-ui-live.log (not kept in the repo). Screenshots: evidence/screenshots/staging (not kept in the repo). **0 console or network errors** across the pass.
 
 | PDF | Item | Staging today | Why |
 |---|---|---|---|

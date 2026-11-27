@@ -15,7 +15,7 @@ Method: pgTAP on a throwaway Postgres 16 (Docker), source review, bundle scan. *
 | Public SECURITY DEFINER functions | 12 read by hand; no test | **New test** pins the 7 open to signed-in users; anonymous can run none | `50_definer_allowlist` |
 | Grants not widened to fix tests | — | QA-B07 fixed in the test; `public.junkie_rank` stays `service_role` only | `47_passport_junkie_badge` |
 | Paid add-on with no effect | — | `unlock_extra_seats` refuses; no order rows (QA-B02) | `49_extra_seats_retired` |
-| Server secrets in the client bundle | Pass | Pass | [evidence/logs/bundle-secrets-retest.log](evidence/logs/bundle-secrets-retest.log) |
+| Server secrets in the client bundle | Pass | Pass | evidence/logs/bundle-secrets-retest.log (not kept in the repo) |
 | XSS sinks | 2 static | Unchanged | Source review |
 
 ## Corrections to the audit

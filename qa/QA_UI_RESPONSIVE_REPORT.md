@@ -1,6 +1,6 @@
 # QA UI and responsive report
 
-**Method:** source review of each UI item in the PDF, plus the mocked Playwright suites (`e2e/responsive.spec.ts`, `e2e/a11y.spec.ts`, `e2e/shell-navigation.spec.ts`; iPhone 13 profile) run against the production build. Results are in [QA_API_TEST_REPORT.md](QA_API_TEST_REPORT.md). **Visual comparison with the Game Flow deck needs eyes on staging and is BLOCKED.** No screenshots of staging were taken.
+**Method:** source review of each UI item in the PDF, plus the mocked Playwright suites (`e2e/responsive.spec.ts`, `e2e/a11y.spec.ts`, `e2e/shell-navigation.spec.ts`; iPhone 13 profile) run against the production build. Results are in QA_API_TEST_REPORT.md (not kept in the repo). **Visual comparison with the Game Flow deck needs eyes on staging and is BLOCKED.** No screenshots of staging were taken.
 
 Visual mismatches are listed separately from functional bugs, as the prompt asked.
 

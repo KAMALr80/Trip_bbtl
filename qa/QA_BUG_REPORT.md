@@ -1,6 +1,6 @@
 # QA bug report
 
-Defects this audit **confirmed in source** on `fix/review-batch-5` @ `d8c9a2e`. None is fixed in this audit (testing only). None has been reproduced on staging yet, because live access was blocked (see [QA_FINAL_SUMMARY.md](QA_FINAL_SUMMARY.md)). Every report gives the exact code path, so each can be reproduced in a few minutes once someone has a Captain account.
+Defects this audit **confirmed in source** on `fix/review-batch-5` @ `d8c9a2e`. None is fixed in this audit (testing only). None has been reproduced on staging yet, because live access was blocked (see QA_FINAL_SUMMARY.md (not kept in the repo)). Every report gives the exact code path, so each can be reproduced in a few minutes once someone has a Captain account.
 
 Founder decisions, where the build follows the deck spec but the review asked for something else, are listed separately at the end. They aren't counted as bugs.
 
@@ -30,7 +30,7 @@ Founder decisions, where the build follows the deck spec but the review asked fo
   psql:…/47_passport_junkie_badge.test.sql:15: ERROR:  permission denied for function junkie_rank
   47/48 test files passed
   ```
-  Full log: [evidence/logs/db-tests.log](evidence/logs/db-tests.log)
+  Full log: evidence/logs/db-tests.log (not kept in the repo)
 - **DB evidence:** `supabase/baseline/current_schema.sql:28709-28710` `REVOKE ALL ON FUNCTION public.junkie_rank FROM PUBLIC; GRANT … TO service_role` (no `authenticated`). `trip_private.junkie_rank` *is* granted to `authenticated` (`:32619`). Players get the badge through `trip_private.player_card_read` and `trip_private.traveler_level`. The app never calls `public.junkie_rank` (no reference in `src/` outside generated types).
 - **Root cause:** the test (added in `cbce966`) calls the public wrapper as a signed-in user. The QA-20 least-privilege pass (`43_least_privilege`) had already removed that grant.
 - **Recommended fix:** fix the **test**, not the grant: call `trip_private.junkie_rank(...)` as the user, or assert through `traveler_level` / `player_card_read`. Re-granting `public.junkie_rank` to `authenticated` would widen access for no app need.

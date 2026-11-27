@@ -2,7 +2,7 @@
 
 **Runner:** `scripts/db/test.sh` (the CI `db` job's runner) in `postgres:16-bookworm`, repo mounted read-only. The migrations replay onto a throwaway cluster; the seed is applied twice to prove it can be re-run; `pgtap-lite` stands in for pgTAP. Nothing outside the container was touched.
 
-**Result: 47 / 48 files pass, 1,052 assertions OK. One file fails (QA-B07).** Full log: [evidence/logs/db-tests.log](evidence/logs/db-tests.log)
+**Result: 47 / 48 files pass, 1,052 assertions OK. One file fails (QA-B07).** Full log: evidence/logs/db-tests.log (not kept in the repo)
 
 | File | Assertions | Result | PDF area |
 |---|---|---|---|

@@ -20,7 +20,7 @@ Unlike staging (see [QA_STAGING_LIVE_TEST.md](QA_STAGING_LIVE_TEST.md)), this ru
 | Real-stack E2E (`playwright.live.config.ts` against local Supabase) | **3 / 3 PASS** | — |
 | Console and network errors across the screen pass (PDF p.3 said 9) | **0** | [local-ui.log](evidence/logs/local-ui.log) |
 
-Screenshots: [evidence/screenshots/local](evidence/screenshots/local).
+Screenshots: evidence/screenshots/local (not kept in the repo).
 
 ## Multiplayer (PDF p.4, 7, 11): 27 / 27
 

@@ -35,6 +35,8 @@ dist-ssr
 .env
 # Staging QA account passwords for the live multiplayer pass; never committed
 .env.qa
+# QA screenshots stay out of git (attach them to the PR or keep them locally)
+qa/evidence/screenshots/
 
 # Playwright
 test-results/

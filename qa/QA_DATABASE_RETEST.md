@@ -2,7 +2,7 @@
 
 **Runner:** `scripts/db/test.sh` (the CI `db` job's runner) in `postgres:16-bookworm`, repo mounted read-only. Migrations replay onto a throwaway cluster; nothing outside the container is touched. No staging or production database was used.
 
-**Result: 50 / 50 files pass** (was 47 / 48). Log: [evidence/logs/db-tests-retest.log](evidence/logs/db-tests-retest.log)
+**Result: 50 / 50 files pass** (was 47 / 48). Log: evidence/logs/db-tests-retest.log (not kept in the repo)
 
 | File | Result | Note |
 |---|---|---|

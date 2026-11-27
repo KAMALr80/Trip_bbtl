@@ -18,7 +18,7 @@ Scope: PDF page 3 (back end) and prompt section 3 "Page 3" plus Journey H. Metho
 | Disabled account cut off | **Verified by DB tests** | `44_qa_moderation_and_disabled` (14) |
 | XSS sinks | **No user-data sink found** | Only 2 `dangerouslySetInnerHTML`, both static (`routes/__root.tsx:228` theme script; `components/ui/chart.tsx:73` chart CSS from config). React escapes everything else |
 | SQL injection | **Low risk by design** | All DB access goes through PostgREST / typed RPC parameters; functions use parameters, not string-built SQL |
-| Server secrets in client bundle | See [QA_API_TEST_REPORT.md](QA_API_TEST_REPORT.md) | `scripts/security/check-bundle.ts` on this session's build |
+| Server secrets in client bundle | See QA_API_TEST_REPORT.md (not kept in the repo) | `scripts/security/check-bundle.ts` on this session's build |
 | Sign-out clears session and cache | Code-verified | B-19 (query cache cleared), B-21 (push stops) |
 | Live probes against staging (anon key, cross-user IDs, expired JWT) | **BLOCKED** | No staging credentials; probes on production must not be run |
 
