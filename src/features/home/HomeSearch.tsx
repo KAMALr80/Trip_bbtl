@@ -8,21 +8,11 @@ import { Button } from "@/components/ui/button";
 import { roomIds, type RoomId } from "@/features/trip/rooms";
 import { useT } from "@/i18n";
 import { displayGameTitle } from "@/lib/display-game-title";
+import { ARCADE_GAME_TITLES } from "@/lib/arcade-games";
 import { COUNTRIES } from "@/lib/places";
 
-/** The Games on Flight titles, as on the arcade grid. */
-export const SEARCH_GAMES = [
-  "Mix It Up",
-  "Card flip",
-  "Spin the wheel",
-  "30-sec Draw",
-  "Guess the song",
-  "Never Have I Ever",
-  "Vote showdown",
-  "Two truths & lie",
-  "Bingo",
-  "Scavenger hunt",
-] as const;
+/** The Games on Flight titles, as on the arcade grid (all of them, the newer five included). */
+export const SEARCH_GAMES = ARCADE_GAME_TITLES;
 
 type Hit = { key: string; label: string; line?: string; go: () => void };
 

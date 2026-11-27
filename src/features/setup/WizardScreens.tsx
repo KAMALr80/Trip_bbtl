@@ -22,7 +22,9 @@ import {
   callNightDates,
   focusIds,
   hasCallNights,
+  maxTravelerTypes,
   suggestedName,
+  travelerTypeIds,
   today,
   type CallNightDraft,
   type Context,
@@ -377,6 +379,37 @@ export function BasicsScreen({ draft, set, ctx }: ScreenProps) {
           onChange={(e) => set({ name: e.target.value })}
         />
       </label>
+      {/* Founder review (slide 12): on a solo trip the player's own style picks their daily quest
+          and journal prompt (R-351, R-352). The vibe below stays the content setting (party, 21+). */}
+      {draft.playMode === "solo" && (
+        <fieldset className="mt-5">
+          <legend className="text-sm font-bold">{t("setup.basics.travelerTitle")}</legend>
+          <p className="text-xs text-muted-foreground">
+            {t("setup.basics.travelerHint", { max: maxTravelerTypes })}
+          </p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            {travelerTypeIds.map((k) => {
+              const picked = draft.travelerTypes ?? [];
+              const on = picked.includes(k);
+              return (
+                <Button
+                  key={k}
+                  type="button"
+                  variant={on ? "playful" : "outline"}
+                  className="min-h-11"
+                  aria-pressed={on}
+                  disabled={!on && picked.length >= maxTravelerTypes}
+                  onClick={() =>
+                    set({ travelerTypes: on ? picked.filter((x) => x !== k) : [...picked, k] })
+                  }
+                >
+                  {t(`setup.traveler.${k}`)}
+                </Button>
+              );
+            })}
+          </div>
+        </fieldset>
+      )}
       <p className={label}>{t("setup.basics.vibe")}</p>
       <div className="mt-2">
         <VibePicker value={(draft.vibe ?? "chill") as Vibe} onChange={(v) => set({ vibe: v })} />

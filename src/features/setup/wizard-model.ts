@@ -23,6 +23,8 @@ type DraftFields = {
   startDate: string;
   endDate: string;
   vibe: "family" | "chill" | "party";
+  /** Solo only: "What kind of traveler are you?" (R-351), up to 2. */
+  travelerTypes: TravelerType[];
   hasMinors: boolean;
   tripTz: string | null;
   preflightDays: number;
@@ -51,6 +53,19 @@ export const focusIds = [
   "folklore",
   "film",
 ] as const;
+
+/** The traveler types a solo player picks from (trip_private.traveler_types, R-351). */
+export const travelerTypeIds = [
+  "foodie",
+  "explorer",
+  "culture",
+  "chill",
+  "photographer",
+  "night_owl",
+  "shopper",
+] as const;
+export type TravelerType = (typeof travelerTypeIds)[number];
+export const maxTravelerTypes = 2;
 
 /** The screens this room and mode go through, in order. */
 export function stepsFor(draft: SetupDraft): Step[] {
@@ -82,6 +97,7 @@ export type Problem =
   | "atHomeTomorrow"
   | "tooLong"
   | "minorsParty"
+  | "travelerType"
   | "tripTz"
   | "preflight"
   | "callNightTime"
@@ -139,6 +155,8 @@ export function problem(draft: SetupDraft, step: Step, ctx: Context): Problem | 
     if (room.takeoff === "home_missions" && draft.startDate <= now) return "atHomeTomorrow";
     if (lengthProblem(room, draft.startDate, draft.endDate) === "tooLong") return "tooLong";
     if (draft.hasMinors && draft.vibe === "party") return "minorsParty";
+    const types = draft.travelerTypes?.length ?? 0;
+    if (draft.playMode === "solo" && (types < 1 || types > maxTravelerTypes)) return "travelerType";
     if (!room.atHome && !draft.tripTz) return "tripTz";
     return null;
   }
@@ -228,6 +246,7 @@ export function toSetupPayload(draft: SetupDraft, ctx: Context & { destination: 
     startDate: start,
     endDate: gameNight ? start : draft.endDate,
     vibe: draft.vibe ?? "chill",
+    travelerTypes: draft.playMode === "solo" ? (draft.travelerTypes ?? []) : [],
     hasMinors: !!draft.hasMinors,
     preflightDays: draft.preflightSkipped ? 0 : (draft.preflightDays ?? 0),
     preflightSkipped: !!draft.preflightSkipped,

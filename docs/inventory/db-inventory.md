@@ -14,7 +14,7 @@
 |---|---|---|
 | Tables | 161 | 16 |
 | Views | 0 | 0 |
-| Functions | 374 | 518 |
+| Functions | 374 | 519 |
 | Triggers | 5 | 53 |
 
 Objects (re)defined in 5 or more migrations: **22**. This is why the snapshot, not the migration history, is the reference (gotcha G5).
@@ -263,7 +263,7 @@ Usually fine: most are read and written only through `trip_private` functions.
 | public | `trip_drafts` | table | ✅ | 1 | — | 1 |
 | public | `trip_feedback` | table | ✅ | 1 | — | 1 |
 | public | `trip_guides` | table | ✅ | 1 | — | 1 |
-| public | `trip_invites` | table | ✅ | 1 | — | 1 |
+| public | `trip_invites` | table | ✅ | 1 | — | 2 |
 | public | `trip_item_alternatives` | table | ✅ | 1 | — | 0 |
 | public | `trip_itineraries` | table | ✅ | 3 | INSERT,UPDATE | 3 |
 | public | `trip_members` | table | ✅ | 1 | — | 10 |

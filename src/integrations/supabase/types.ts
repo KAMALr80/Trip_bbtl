@@ -6520,6 +6520,7 @@ export type Database = {
           start_date: string;
           surprise_mode: boolean;
           team_mode: string;
+          traveler_types: string[];
           trip_timezone: string;
           unlocked_at: string | null;
           unlocked_by: string | null;
@@ -6596,6 +6597,7 @@ export type Database = {
           start_date: string;
           surprise_mode?: boolean;
           team_mode?: string;
+          traveler_types?: string[];
           trip_timezone: string;
           unlocked_at?: string | null;
           unlocked_by?: string | null;
@@ -6671,6 +6673,7 @@ export type Database = {
           start_date?: string;
           surprise_mode?: boolean;
           team_mode?: string;
+          traveler_types?: string[];
           trip_timezone?: string;
           unlocked_at?: string | null;
           unlocked_by?: string | null;

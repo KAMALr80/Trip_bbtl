@@ -121,3 +121,46 @@ test("off-app friends' names stay on the phone (R-006)", async ({ page }) => {
   ).p_setup;
   expect(setup).toMatchObject({ room: "game_night", playMode: "offline", crowningAt: null });
 });
+
+test("a solo player says what kind of traveler they are (R-351, founder review)", async ({
+  page,
+}) => {
+  const calls = await signInWithMockBackend(page, {
+    trip: sampleTrip,
+    rpc: { create_trip_v2: sampleTrip.id },
+  });
+  await page.goto("/trips/new?room=trip&country=PT");
+  await page.getByRole("radio", { name: /Just me/ }).click();
+  await next(page);
+  await expect(page.getByRole("heading", { name: "Where to?" })).toBeVisible();
+  await page.getByRole("combobox").nth(1).fill("Lisb");
+  await page.getByRole("option", { name: "Lisboa", exact: true }).click();
+  await next(page);
+
+  await expect(page.getByRole("heading", { name: "Trip basics" })).toBeVisible();
+  await expect(page.getByText("What kind of traveler are you?")).toBeVisible();
+  await pickDay(page, inDays(10));
+  await pickDay(page, inDays(13));
+  await next(page);
+  await expect(page.getByRole("alert")).toHaveText("Pick what kind of traveler you are (1 or 2).");
+  await page.getByRole("button", { name: "Foodie" }).click();
+  await page.getByRole("button", { name: "Explorer" }).click();
+  // Two at most: the rest wait until one is unpicked.
+  await expect(page.getByRole("button", { name: "Shopper" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Foodie" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await next(page);
+
+  await expect(page.getByRole("heading", { name: "Pre-Flight" })).toBeVisible();
+  await next(page);
+  await expect(page.getByRole("heading", { name: "Trip Season" })).toBeVisible();
+  await page.getByRole("combobox", { name: "Day" }).selectOption(iso(inDays(13)));
+  await next(page);
+  await expect.poll(() => calls.some((c) => c.fn === "create_trip_v2")).toBe(true);
+  const setup = (
+    calls.find((c) => c.fn === "create_trip_v2")?.body as { p_setup: Record<string, unknown> }
+  ).p_setup;
+  expect(setup).toMatchObject({ playMode: "solo", travelerTypes: ["foodie", "explorer"] });
+});

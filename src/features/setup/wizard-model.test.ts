@@ -113,6 +113,22 @@ describe("setup wizard model (M2-05, M2-07)", () => {
     expect(p.callNights).toEqual([]);
     expect(p.crowningAt).toBe("2026-06-14T00:00:00.000Z"); // 20:00 New York
   });
+  it("a solo player says what kind of traveler they are, 1 or 2 (R-351)", () => {
+    const solo: SetupDraft = { ...trip, playMode: "solo" };
+    expect(problem(solo, 2, ctx)).toBe("travelerType");
+    expect(problem({ ...solo, travelerTypes: ["foodie"] }, 2, ctx)).toBeNull();
+    expect(problem({ ...solo, travelerTypes: ["foodie", "explorer"] }, 2, ctx)).toBeNull();
+    expect(problem({ ...solo, travelerTypes: ["foodie", "explorer", "chill"] }, 2, ctx)).toBe(
+      "travelerType",
+    );
+    // A crew isn't asked, and nothing is sent for it.
+    expect(problem(trip, 2, ctx)).toBeNull();
+    const dest = { ...ctx, destination: "Ubud, Bali, Indonesia" };
+    expect(toSetupPayload({ ...trip, travelerTypes: ["foodie"] }, dest).travelerTypes).toEqual([]);
+    expect(toSetupPayload({ ...solo, travelerTypes: ["foodie"] }, dest).travelerTypes).toEqual([
+      "foodie",
+    ]);
+  });
   it("Game Night is tonight, without a crowning night", () => {
     const p = toSetupPayload(
       { room: "game_night", playMode: "offline" },
