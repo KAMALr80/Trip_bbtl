@@ -5,6 +5,7 @@ What the app does not do yet, or does only partly. Each item says why and what w
 ## Not verified outside local stacks
 
 None of these has been tested yet; they need a staging environment and devices:
+
 - hosted Supabase (auth URLs, storage policies, cron, email templates)
 - Vercel's Node.js functions under real traffic (local tests serve the build with `scripts/serve-build.ts`, a stand-in for Vercel's routing)
 - real AI model verdicts
@@ -30,7 +31,6 @@ See [`PRODUCTION_DEPLOYMENT_GUIDE.md`](PRODUCTION_DEPLOYMENT_GUIDE.md), section 
 
 - **QA-06:** age wording on the sign-up form and in the Terms.
 - **QA-07:** the "Unlock / $5.99" flow, shown though nothing is locked.
-- **QA-10:** 13 images still hosted on Lovable (founder photos, state flags), so they 404.
 - **QA-20 (part):** a per-trip AI cap; only the global cap of 150 a day exists.
 - **Retention:** what happens to operational tables when an account is deleted.
 - **Privacy Policy:** the text doesn't yet describe the retention rules now in the code (shared points and crowns kept as "Former player", legal records kept).
