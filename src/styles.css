@@ -8052,9 +8052,11 @@ html:root .cinematic-auth .cinematic-auth-email-button {
   min-width: 44px;
 }
 
-/* Founder review (deck animations): passport stamps land with a small thunk when the page opens. */
+/* Founder review (deck animations): passport stamps land with a small thunk when the page opens.
+   No 100% frame and fill "backwards": the stamp settles on its own tilt (rotate -4deg / 3deg) and
+   keeps it after the animation, instead of being flattened to transform: none. */
 .passport-stamp-land {
-  animation: passport-stamp-land 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  animation: passport-stamp-land 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
 }
 .passport-stamp-land:nth-child(2) {
   animation-delay: 0.08s;
@@ -8070,10 +8072,6 @@ html:root .cinematic-auth .cinematic-auth-email-button {
   70% {
     opacity: 1;
     transform: scale(0.94) rotate(1deg);
-  }
-  100% {
-    opacity: 1;
-    transform: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
