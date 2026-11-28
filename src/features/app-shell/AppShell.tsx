@@ -54,7 +54,7 @@ import { TripsLoadFailed } from "@/features/app-shell/TripsLoadFailed";
 import { InstallCard } from "@/features/app-shell/InstallCard";
 import { RemindersCard } from "@/features/app-shell/RemindersCard";
 import { NotificationSettings } from "@/features/me/NotificationSettings";
-import { loadMembershipSignature } from "@/data/trips";
+import { loadMembershipSignature, ownInviteTrip } from "@/data/trips";
 import {
   completeOnboarding,
   isAppAdmin,
@@ -322,8 +322,25 @@ export function AppShell() {
   }, [activeId]);
   // Founder review: a Captain (or any member) opening their own trip's invite link saw "You're
   // invited". If the code is a trip they're already in, drop the invite and open that trip instead.
+  // A personal invite link carries a token, not the trip code: leaders can look theirs up.
+  const [tokenTrip, setTokenTrip] = useState<string | null>(null);
+  useEffect(() => {
+    setTokenTrip(null);
+    if (!pendingCode || !user) return;
+    let alive = true;
+    void ownInviteTrip(pendingCode)
+      .then((id) => {
+        if (alive) setTokenTrip(id);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [pendingCode, user?.id]);
   const ownInvite = pendingCode
-    ? trips.find((t) => t.join_code?.toUpperCase() === pendingCode.toUpperCase())
+    ? trips.find(
+        (t) => t.join_code?.toUpperCase() === pendingCode.toUpperCase() || t.id === tokenTrip,
+      )
     : undefined;
   useEffect(() => {
     if (!ownInvite) return;

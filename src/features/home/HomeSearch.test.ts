@@ -11,4 +11,11 @@ describe("Home search matching", () => {
   it("finds a game by part of its name", () => {
     expect(SEARCH_GAMES.filter((g) => matches(g, "draw"))).toEqual(["30-sec Draw"]);
   });
+  it("finds the newer games too (Hot Seat, Trivia, Sing-off…)", () => {
+    for (const q of ["hot seat", "act it", "would you rather", "trivia", "sing"])
+      expect(
+        SEARCH_GAMES.some((g) => matches(g, q)),
+        q,
+      ).toBe(true);
+  });
 });

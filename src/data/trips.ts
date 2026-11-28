@@ -27,6 +27,17 @@ export async function loadTrips(userId: string): Promise<TripWithRole[]> {
     .sort((a, b) => a.start_date.localeCompare(b.start_date));
 }
 
+/** The trip a personal invite link (/join/<token>) belongs to, when I lead that trip; else null.
+ * Only leaders can read their trips' invites (RLS), which is exactly who opens their own link. */
+export async function ownInviteTrip(token: string): Promise<string | null> {
+  const { data } = await supabase
+    .from("trip_invites")
+    .select("trip_id")
+    .eq("token", token.trim().toUpperCase())
+    .maybeSingle();
+  return data?.trip_id ?? null;
+}
+
 /** My memberships as `trip:status` pairs, to notice being removed, approved or leaving. */
 export async function loadMembershipSignature(userId: string): Promise<string> {
   const { data } = await supabase

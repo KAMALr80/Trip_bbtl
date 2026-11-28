@@ -7,6 +7,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
+import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { defineConfig, loadEnv, type PluginOption, type UserConfig } from "vite";
 import tsConfigPaths from "vite-tsconfig-paths";
@@ -36,6 +37,10 @@ export default defineConfig(({ command, mode }) => {
   for (const [key, value] of Object.entries(loadEnv(mode, process.cwd(), "VITE_"))) {
     define[`import.meta.env.${key}`] = JSON.stringify(value);
   }
+
+  // Which commit this build is (APP_VERSION in src/lib/app-version.ts): VITE_BUILD_ID if set, else
+  // Vercel's commit, else the checkout's commit; nothing when there's no git (e.g. a zip).
+  define["import.meta.env.VITE_BUILD_ID"] = JSON.stringify(buildId());
 
   // `bun run build:dev` keeps React's development build, like before.
   const devBuild: UserConfig =
@@ -81,3 +86,15 @@ export default defineConfig(({ command, mode }) => {
     },
   };
 });
+
+function buildId(): string {
+  const given = process.env["VITE_BUILD_ID"] ?? process.env["VERCEL_GIT_COMMIT_SHA"];
+  if (given) return given.slice(0, 12);
+  try {
+    return execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] })
+      .toString()
+      .trim();
+  } catch {
+    return "";
+  }
+}

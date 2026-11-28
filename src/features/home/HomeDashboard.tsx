@@ -27,6 +27,9 @@ import takeoffArt from "@/assets/play-phase-takeoff.jpg";
 import tripSeasonArt from "@/assets/play-phase-trip-season.jpg";
 import preflightArt from "@/assets/play-phase-preflight.jpg";
 import departuresBoardArt from "@/assets/home-departures-board.jpg";
+import nightCrewArt from "@/assets/signin-night-friends.jpg";
+// The sign-off has its own illustrated scene, so it never repeats the board's art above it.
+import signoffArt from "@/assets/home-airport-signoff.jpg";
 
 import { HomePhaseBanner } from "@/features/play/PhaseNotice";
 import { JoinDeclinedNotice } from "@/features/trip/JoinDeclinedNotice";
@@ -407,7 +410,7 @@ export function HomeDashboard({
     // Founder review: "More ways to play" repeated the board. It now holds only the doors the board
     // doesn't have, as "Connecting flights" with the board's glow.
     // Founder review: more variety behind the board, all in the same illustrated style; one a day.
-    const boardScenes = [departuresBoardArt, takeoffArt, tripSeasonArt, preflightArt];
+    const boardScenes = [departuresBoardArt, nightCrewArt, takeoffArt, tripSeasonArt, preflightArt];
     const boardArt =
       boardScenes[Math.floor(Date.now() / 86_400_000) % boardScenes.length] ?? departuresBoardArt;
     const ways = [
@@ -587,7 +590,7 @@ export function HomeDashboard({
           </span>
         </div>
         <div className="home-live-signoff">
-          <img src={takeoffArt} alt="" loading="lazy" width={1536} height={768} />
+          <img src={signoffArt} alt="" loading="lazy" width={1600} height={912} />
           <BrandLockup className="home-signoff text-[clamp(28px,8vw,44px)]" />
         </div>
       </section>
@@ -830,7 +833,7 @@ export function HomeDashboard({
           </div>
         )}
         <div className="cinematic-home-signoff">
-          <img src={takeoffArt} alt="" loading="lazy" width={1536} height={768} />
+          <img src={signoffArt} alt="" loading="lazy" width={1600} height={912} />
           <BrandLockup className="home-signoff text-[clamp(28px,8vw,44px)]" />
         </div>
       </>

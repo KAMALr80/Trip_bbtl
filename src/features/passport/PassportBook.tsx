@@ -765,6 +765,13 @@ function ThisTripAndAbout({ userId, tripId }: { userId: string; tripId: string |
             <strong>{tripDisplayName(trip.trip_name)}</strong>
             <RoleStamp role={trip.role} />
           </p>
+          {/* Deck slide 14: "This trip I'm the: Planner", the role they picked, not only Captain/Player. */}
+          {trip.persona && (
+            <p className="mt-1">
+              <strong>{t("passport.persona")}</strong>{" "}
+              {trip.persona.charAt(0).toLocaleUpperCase() + trip.persona.slice(1)}
+            </p>
+          )}
           <p className="mt-1">
             <strong>{t("profile.excited")}</strong> {trip.most_excited || t("me.excitedEmpty")}
           </p>

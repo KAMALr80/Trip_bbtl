@@ -19,6 +19,7 @@ import { TripSectionIcon } from "@/features/trip/TripSectionIcon";
 import { CaptainCrown } from "@/components/CaptainCrown";
 import { preflightSummary } from "@/features/trip/phase";
 import { useT } from "@/i18n";
+import type { TravelerType } from "@/features/setup/wizard-model";
 
 type Section = "plan" | "games" | "photos";
 type Edit = "itinerary" | "plan" | "vibe" | "tz" | null;
@@ -163,6 +164,12 @@ export function TripOverview({
           <VibeBadge vibe={((trip as TripWithRole & { vibe?: string }).vibe ?? "chill") as never} />
           {pencil("vibe", "trip vibe")}
         </span>
+        {/* A solo player's answer to "What kind of traveler are you?" (R-351). */}
+        {(trip.traveler_types ?? []).map((k) => (
+          <span key={k} className="rounded-full border border-border px-2 py-0.5 font-bold">
+            {t(`setup.traveler.${k as TravelerType}`)}
+          </span>
+        ))}
         <span className="inline-flex items-center gap-1 text-muted-foreground">
           🌏 {tz.replace(/_/g, " ")}
           {pencil("tz", "trip time zone")}

@@ -5773,6 +5773,16 @@ END $$;
 
 
 --
+-- Name: traveler_types(); Type: FUNCTION; Schema: trip_private; Owner: -
+--
+
+CREATE FUNCTION trip_private.traveler_types() RETURNS text[]
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$ SELECT ARRAY['foodie', 'explorer', 'culture', 'chill', 'photographer', 'night_owl', 'shopper'] $$;
+
+
+--
 -- Name: trips; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -5850,6 +5860,7 @@ CREATE TABLE public.trips (
     crowning_call_link text,
     locked_at timestamp with time zone,
     setup_completed_at timestamp with time zone DEFAULT now(),
+    traveler_types text[] DEFAULT '{}'::text[] NOT NULL,
     CONSTRAINT trips_a2e_length_check CHECK (((NOT a2e_room) OR ((season_rule = 'a2c'::text) AND (end_date >= start_date) AND ((end_date - start_date) < 3650)))),
     CONSTRAINT trips_at_home_length_check CHECK (((at_home_length IS NULL) OR (at_home_length = ANY (ARRAY['weekend'::text, 'week'::text, 'two_weeks'::text])) OR (at_home_length ~ '^d([1-9]|1[0-2])$'::text))),
     CONSTRAINT trips_backup_call_link_check CHECK (((backup_call_link IS NULL) OR ((length(backup_call_link) <= 500) AND (backup_call_link ~* '^https://'::text)))),
@@ -5879,6 +5890,7 @@ CREATE TABLE public.trips (
     CONSTRAINT trips_rules_version_check CHECK ((rules_version = ANY (ARRAY[1, 2]))),
     CONSTRAINT trips_schedule_every_check CHECK (((schedule_every >= 1) AND (schedule_every <= 2))),
     CONSTRAINT trips_team_mode_check CHECK ((team_mode = ANY (ARRAY['assign'::text, 'pick'::text]))),
+    CONSTRAINT trips_traveler_types_check CHECK (((cardinality(traveler_types) <= 2) AND (traveler_types <@ trip_private.traveler_types()))),
     CONSTRAINT trips_vibe_check CHECK ((vibe = ANY (ARRAY['family'::text, 'chill'::text, 'party'::text])))
 );
 
@@ -5888,6 +5900,13 @@ CREATE TABLE public.trips (
 --
 
 COMMENT ON COLUMN public.trips.rules_version IS '1 = archived (pre-new-engine trip, read-only for players), 2 = current. See trip_private.archive_legacy_trips.';
+
+
+--
+-- Name: COLUMN trips.traveler_types; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.trips.traveler_types IS 'Solo trips: the player''s traveler types (R-351), up to 2. Empty for crews.';
 
 
 --
@@ -6229,6 +6248,11 @@ DECLARE
   v_crowning timestamptz;
   v_vibe text := coalesce(s->>'vibe', 'chill');
   v_minors boolean := coalesce((s->>'hasMinors')::boolean, false);
+  -- Solo: "What kind of traveler are you?" (R-351); up to 2, crews don't have one.
+  v_types text[] := CASE WHEN coalesce(s->>'playMode', 'crew') = 'solo'
+                         THEN coalesce(ARRAY(SELECT DISTINCT jsonb_array_elements_text(
+                                CASE WHEN jsonb_typeof(s->'travelerTypes') = 'array' THEN s->'travelerTypes' ELSE '[]' END)), '{}')
+                         ELSE '{}' END;
   v_id uuid;
   v_season record;
   v_zone text;
@@ -6259,6 +6283,9 @@ BEGIN
   END IF;
   IF v_vibe NOT IN ('family', 'chill', 'party') THEN RAISE EXCEPTION 'Choose a vibe'; END IF;
   IF v_minors AND v_vibe = 'party' THEN RAISE EXCEPTION 'Trips with players under 18 can''t use the party vibe'; END IF;
+  IF cardinality(v_types) > 2 OR NOT v_types <@ trip_private.traveler_types() THEN
+    RAISE EXCEPTION 'Pick up to 2 traveler types';
+  END IF;
   IF (r->>'pointsEnabled')::boolean AND v_crowning IS NULL THEN
     RAISE EXCEPTION 'Pick the % (date and time)', lower(r->>'crowningLabel');
   END IF;
@@ -6267,7 +6294,7 @@ BEGIN
     name, destination, start_date, end_date, home_timezone, trip_timezone, join_code,
     room, play_mode, preflight_days, preflight_skipped, cultures, focuses,
     passport_country, passport_state, passport_city, dest_lat, dest_lng, dest_place_id,
-    vibe, has_minors, crowning_at, crowning_place, crowning_call_link, max_squad,
+    vibe, traveler_types, has_minors, crowning_at, crowning_place, crowning_call_link, max_squad,
     join_code_enabled, setup_completed_at,
     -- read by the screens that predate the engine (replaced in M2-09 / M3)
     kind, play_arrangement, season_rule)
@@ -6278,7 +6305,7 @@ BEGIN
     coalesce(ARRAY(SELECT jsonb_array_elements_text(s->'focuses')), '{}'),
     nullif(upper(btrim(s->>'country')), ''), nullif(btrim(s->>'state'), ''), nullif(btrim(s->>'city'), ''),
     (s->>'lat')::double precision, (s->>'lng')::double precision, nullif(btrim(s->>'placeId'), ''),
-    v_vibe, v_minors, v_crowning, nullif(btrim(s->>'crowningPlace'), ''), nullif(btrim(s->>'crowningCallLink'), ''),
+    v_vibe, v_types, v_minors, v_crowning, nullif(btrim(s->>'crowningPlace'), ''), nullif(btrim(s->>'crowningCallLink'), ''),
     greatest(2, (r->>'maxCrew')::int), v_mode = 'crew', NULL,
     CASE WHEN (r->>'atHome')::boolean THEN 'at_home' ELSE 'trip' END,
     CASE v_mode WHEN 'crew' THEN 'online' ELSE v_mode END, 'a2c')
@@ -11358,6 +11385,8 @@ CREATE FUNCTION trip_private.pick_content(p_trip uuid, p_kind text, p_variant te
     AND (p_kind <> 'daily_discovery' OR (p_variant = 'question') = (cardinality(c.choices) > 0))
     AND (p_kind <> 'surprise_drop' OR p_variant IN ('speed', 'photo') OR cardinality(c.items) > 0)
   ORDER BY (SELECT count(*) FROM public.trip_schedule s WHERE s.trip_id = p_trip AND s.content_item_id = c.id),
+           -- A solo player's traveler type first (R-351, R-352: foodie, explorer, chill…)
+           (c.vibe IS NOT NULL AND c.vibe = ANY (t.traveler_types)) DESC,
            (c.vibe IS NOT NULL AND c.vibe = t.vibe) DESC,
            (c.focus IS NOT NULL AND c.focus = ANY (t.focuses)) DESC,
            (c.culture IS NOT NULL) DESC,
@@ -31584,6 +31613,15 @@ GRANT ALL ON FUNCTION trip_private.confirm_game_nights(p_trip uuid, p_option int
 
 REVOKE ALL ON FUNCTION trip_private.content_feedback_summary() FROM PUBLIC;
 GRANT ALL ON FUNCTION trip_private.content_feedback_summary() TO authenticated;
+
+
+--
+-- Name: FUNCTION traveler_types(); Type: ACL; Schema: trip_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION trip_private.traveler_types() FROM PUBLIC;
+GRANT ALL ON FUNCTION trip_private.traveler_types() TO authenticated;
+GRANT ALL ON FUNCTION trip_private.traveler_types() TO service_role;
 
 
 --

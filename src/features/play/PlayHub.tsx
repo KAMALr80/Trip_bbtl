@@ -15,6 +15,7 @@ import {
   Plane,
   ScanLine,
   Sparkles,
+  Gift,
   Ticket,
   Trophy,
   Users,
@@ -39,7 +40,7 @@ import { CrewCheck, QuestProofs } from "@/features/quests/QuestProofs";
 import { SurpriseDrop } from "@/features/quests/SurpriseDrop";
 import { GameNightLive } from "@/features/live/GameNightLive";
 import { useCrowns, usePointsBreakdown, useSoloGoal, useStandings } from "@/data/live";
-import { useMySchedule } from "@/data/daily";
+import { openItem, useMySchedule } from "@/data/daily";
 import { useMyProofs } from "@/data/proofs";
 import { supabase } from "@/integrations/supabase/client";
 import { friendlyError } from "@/lib/friendly-error";
@@ -397,6 +398,23 @@ export function PlayHub(props: Props) {
   return <EnginePlayHub {...props} />;
 }
 
+/** The last points total a player saw on this trip's Play hub (this browser session). */
+function readSeenPoints(tripId: string): number | null {
+  try {
+    const v = window.sessionStorage.getItem(`tj-points-seen-${tripId}`);
+    return v === null || !Number.isFinite(Number(v)) ? null : Number(v);
+  } catch {
+    return null;
+  }
+}
+function writeSeenPoints(tripId: string, total: number) {
+  try {
+    window.sessionStorage.setItem(`tj-points-seen-${tripId}`, String(total));
+  } catch {
+    // Private mode or blocked storage: the pop just won't carry over.
+  }
+}
+
 function EnginePlayHub(props: Props) {
   const { trip, members, cards, userId, onMember } = props;
   const t = useT();
@@ -408,6 +426,7 @@ function EnginePlayHub(props: Props) {
     [pointPop, setPointPop] = useState(0),
     [displayPoints, setDisplayPoints] = useState(0),
     [error, setError] = useState("");
+  const hubShown = !phase && !detail;
   const [tripStarted, setTripStarted] = useState(false),
     [cultureKind, setCultureKind] = useState<string | null>(null);
   const scrolls = useRef<Record<string, number>>({});
@@ -479,8 +498,12 @@ function EnginePlayHub(props: Props) {
     const total = myStanding?.points;
     let timer: number | undefined;
     let frame: number | undefined;
-    if (typeof total === "number") {
-      const previous = previousPoints.current;
+    // Founder review (slide 17): the pop never showed, because points are earned on other screens
+    // (a phase page, Crew Check, Game Night) and the score card wasn't on screen when the total
+    // changed. Only count a change while the hub is showing, and remember the last total seen for
+    // this trip, so points earned elsewhere pop when the player comes back to Play.
+    if (typeof total === "number" && hubShown) {
+      const previous = previousPoints.current ?? readSeenPoints(trip.id);
       if (previous !== null && total > previous) {
         setPointPop(total - previous);
         hapticTap();
@@ -494,12 +517,13 @@ function EnginePlayHub(props: Props) {
         timer = window.setTimeout(() => setPointPop(0), 1400);
       } else setDisplayPoints(total);
       previousPoints.current = total;
+      writeSeenPoints(trip.id, total);
     }
     return () => {
       if (timer !== undefined) window.clearTimeout(timer);
       if (frame !== undefined) window.cancelAnimationFrame(frame);
     };
-  }, [myStanding?.points]);
+  }, [myStanding?.points, hubShown, trip.id]);
   const openPhase = (nextPhase: Phase) => {
     scrolls.current[shownPhase] = window.scrollY;
     setDetail(null);
@@ -590,6 +614,22 @@ function EnginePlayHub(props: Props) {
             : "Open it to see what to do",
       ...(sealedReady.points ? { points: `${sealedReady.points} pts` } : {}),
       pill: "New",
+      action: () => openPhase(active),
+    });
+  // Founder review (deck slide 7): an open Surprise Drop (Bingo, Scavenger Hunt…) is on Play's
+  // "Up now" for the whole crew, not only inside the Trip Season page.
+  const drop = openItem(schedule, "surprise_drop", nowMs);
+  if (drop)
+    up.push({
+      key: drop.id,
+      icon: <Gift />,
+      tone: "blue",
+      title: `${t("drops.title")} · ${t(`drops.games.${(drop.variant ?? "photo") as "photo"}`)}`,
+      line: drop.closes_at
+        ? t("drops.upNowLine", { time: fmtWhen(drop.closes_at, trip.home_timezone) })
+        : t("drops.upNowOpen"),
+      points: t("drops.upNowPoints"),
+      pill: "Live",
       action: () => openPhase(active),
     });
   if (up.length < 2 && pending)
