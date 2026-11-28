@@ -4296,7 +4296,9 @@ html:root button[class*="border-input"] {
   display: grid;
   gap: 12px;
 }
-.cinematic-auth-form input {
+/* Text fields only: the sign-up consent checkbox keeps its own size (it was stretched to the full
+   width, pushing the Terms text off the screen). */
+.cinematic-auth-form input:not([type="checkbox"]) {
   width: 100%;
   min-height: 52px;
   border-radius: 16px;
@@ -4309,8 +4311,12 @@ html:root button[class*="border-input"] {
 .cinematic-auth-form input::placeholder {
   color: color-mix(in oklab, var(--splash-paper) 75%, transparent);
 }
-.cinematic-auth-form input:focus {
+.cinematic-auth-form input:not([type="checkbox"]):focus {
   border-color: var(--splash-cyan);
+}
+.cinematic-auth-form label:has(> input[type="checkbox"]) {
+  color: var(--splash-paper);
+  text-align: left;
 }
 .cinematic-auth-password {
   position: relative;
