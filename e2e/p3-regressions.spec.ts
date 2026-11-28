@@ -46,6 +46,12 @@ test.describe("sign-up with email confirmation", () => {
     await page.getByRole("textbox", { name: "Email address" }).fill("new@example.com");
     await page.getByLabel("Password", { exact: true }).fill("a-long-password-1");
     await page.getByLabel("Birthday").fill("1990-04-02");
+    // The consent box stays a checkbox and its Terms text stays on screen (it was stretched to the
+    // full width by the text-field style, pushing the text off the edge).
+    const box = await page.getByRole("checkbox").boundingBox();
+    expect(box!.width).toBeLessThan(40);
+    const consent = await page.getByText(/I'm 18 or older and agree/).boundingBox();
+    expect(consent!.x + consent!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "Sign up", exact: true }).click();
     await expect(page.getByText("Check your email")).toBeVisible();
