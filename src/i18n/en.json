@@ -102,7 +102,8 @@
     "loadFailedLine": "Something went wrong on our side. Your trips are safe. Try again in a moment.",
     "loadFailedOffline": "You're offline. Reconnect and try again.",
     "retry": "Try again",
-    "noPlanLeader": "No plan yet. Tap ✏️ above to add days, stays, flights and spots.",
+    "planComing": "The plan is coming",
+    "noPlanLeader":"No plan yet. Tap ✏️ above to add days, stays, flights and spots.",
     "noPlanPlayer": "No plan yet. Your Captain adds the days, stays and spots here.",
     "shareTrip": "Share this trip · inspire someone"
   },
@@ -989,6 +990,7 @@
     "hint": "Tap a photo to react or report it.",
     "hintLeader": "Tap a photo to react, report it, or hide it from the wall.",
     "hide": "Hide from wall",
+    "reported": "Thanks. The TripJunkies team will take a look. 🙏",
     "hideConfirm": "Hide this photo from the wall? The crew won't see it any more.",
     "closedHint": "This trip has ended, so reporting is closed here. To report a photo, email",
     "closed": "This trip has ended, so the wall is read-only. Tap a photo to see how to report it."

@@ -117,9 +117,14 @@ export function TripTimeline({
     return (
       <div className="mt-8 text-center border-2 border-dashed border-border rounded-3xl py-10 px-6">
         <span className="text-5xl">🗺️</span>
-        <h2 className="font-display text-xl font-extrabold mt-4">The plan is coming</h2>
+        <h2 className="font-display text-xl font-extrabold mt-4">{t("trips.planComing")}</h2>
+        {/* QA R-01: the Captain was told "Your Captain hasn't added the plan yet". */}
         <p className="text-muted-foreground text-sm mt-2">
-          Your Captain hasn't added the plan yet.
+          {t(
+            trip.myRole === "captain" || trip.myRole === "co_captain"
+              ? "trips.noPlanLeader"
+              : "trips.noPlanPlayer",
+          )}
         </p>
       </div>
     );

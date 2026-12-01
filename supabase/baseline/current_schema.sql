@@ -3769,9 +3769,9 @@ CREATE FUNCTION public.trip_phase(p_trip uuid, p_at timestamp with time zone DEF
 -- Name: trip_photos(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.trip_photos(p_trip uuid) RETURNS TABLE(photo_path text, user_id uuid, source text, day_date date, created_at timestamp with time zone)
+CREATE FUNCTION public.trip_photos(p_trip uuid) RETURNS TABLE(photo_path text, user_id uuid, source text, day_date date, created_at timestamp with time zone, proof_id uuid)
     LANGUAGE sql STABLE
-    SET search_path TO 'public'
+    SET search_path TO ''
     AS $$ SELECT * FROM trip_private.trip_photos(p_trip) $$;
 
 
@@ -9435,6 +9435,7 @@ CREATE FUNCTION trip_private.lab_move_itinerary(p_trip uuid, p_days integer) RET
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
+DECLARE v_tags jsonb;
 BEGIN
   IF p_days = 0 THEN RETURN; END IF;
   -- Every day's date and every flight's date move with the trip.
@@ -9450,10 +9451,14 @@ BEGIN
              END ORDER BY n)
     FROM jsonb_array_elements(i.days) WITH ORDINALITY e(d, n)), '[]'::jsonb)
   WHERE i.trip_id = p_trip;
-  -- Day tags are keyed by date; move them as a set so no two rows collide on the way.
-  WITH moved AS (DELETE FROM public.trip_day_tags WHERE trip_id = p_trip RETURNING day_date, tag, created_at)
+  -- Day tags are keyed by date. Take them all out first, then put them back on the moved dates, so
+  -- a moved tag never meets an old row that is still there.
+  SELECT coalesce(jsonb_agg(jsonb_build_object('d', day_date, 't', tag, 'c', created_at)), '[]'::jsonb)
+  INTO v_tags FROM public.trip_day_tags WHERE trip_id = p_trip;
+  DELETE FROM public.trip_day_tags WHERE trip_id = p_trip;
   INSERT INTO public.trip_day_tags (trip_id, day_date, tag, created_at)
-  SELECT p_trip, day_date + p_days, tag, created_at FROM moved;
+  SELECT p_trip, (x->>'d')::date + p_days, x->>'t', (x->>'c')::timestamptz
+  FROM jsonb_array_elements(v_tags) x;
 END
 $$;
 
@@ -15739,6 +15744,18 @@ CREATE FUNCTION trip_private.standings(p_trip uuid, p_season text) RETURNS TABLE
       ON l.trip_id = m.trip_id AND l.user_id = m.user_id AND l.season = p_season AND l.status = 'approved'
     WHERE m.trip_id = p_trip AND m.status = 'approved'
     GROUP BY m.user_id
+    UNION ALL
+    -- Deleted accounts: their earned points stay on the board (the app shows "Former player").
+    SELECT l.user_id,
+           sum(l.points)::int,
+           coalesce(sum(l.points) FILTER (WHERE l.source = 'showcase'), 0)::int,
+           max(l.earned_at)
+    FROM public.points_ledger l
+    WHERE l.trip_id = p_trip AND l.season = p_season AND l.status = 'approved'
+      AND NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id = l.user_id)
+      AND NOT EXISTS (SELECT 1 FROM public.trip_members m
+                      WHERE m.trip_id = l.trip_id AND m.user_id = l.user_id AND m.status = 'approved')
+    GROUP BY l.user_id
   )
   SELECT t.user_id, t.points,
          (rank() OVER (ORDER BY t.points DESC, t.showcase_points DESC, t.last_earned_at ASC NULLS LAST))::int,
@@ -16346,17 +16363,41 @@ $$;
 -- Name: trip_photos(uuid); Type: FUNCTION; Schema: trip_private; Owner: -
 --
 
-CREATE FUNCTION trip_private.trip_photos(p_trip uuid) RETURNS TABLE(photo_path text, user_id uuid, source text, day_date date, created_at timestamp with time zone)
+CREATE FUNCTION trip_private.trip_photos(p_trip uuid) RETURNS TABLE(photo_path text, user_id uuid, source text, day_date date, created_at timestamp with time zone, proof_id uuid)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$ BEGIN PERFORM trip_private.require_feature(p_trip, 'photo_wall');
-IF NOT trip_private.is_trip_member(p_trip, auth.uid()) THEN RAISE EXCEPTION 'Join this trip first'; END IF;
-RETURN QUERY SELECT x.photo_path, x.user_id, x.source, x.day_date, x.created_at FROM (
-  SELECT b.photo_path, b.user_id, 'bingo'::text source, b.day_date, b.created_at FROM public.bingo_marks b WHERE b.trip_id=p_trip AND b.photo_path IS NOT NULL
-  UNION ALL SELECT q.photo_path, q.user_id, 'quest', q.day_date, q.created_at FROM public.quest_posts q WHERE q.trip_id=p_trip
-  UNION ALL SELECT p.photo_path, p.user_id, 'challenge', p.day_date, p.created_at FROM public.photo_posts p WHERE p.trip_id=p_trip
-  UNION ALL SELECT a.photo_path, a.user_id, 'airport', a.day_date, a.created_at FROM public.airport_claims a WHERE a.trip_id=p_trip AND a.photo_path IS NOT NULL) x
-WHERE NOT EXISTS (SELECT 1 FROM public.photo_removed r WHERE r.trip_id=p_trip AND r.photo_path=x.photo_path) ORDER BY x.created_at DESC; END $$;
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF NOT trip_private.is_trip_member(p_trip, auth.uid()) THEN RAISE EXCEPTION 'Join this trip first'; END IF;
+  RETURN QUERY
+  SELECT x.photo_path, x.user_id, x.source, x.day_date, x.created_at, x.proof_id FROM (
+    SELECT b.photo_path, b.user_id, 'bingo'::text AS source, b.day_date, b.created_at, NULL::uuid AS proof_id
+    FROM public.bingo_marks b WHERE b.trip_id = p_trip AND b.photo_path IS NOT NULL
+    UNION ALL
+    SELECT q.photo_path, q.user_id, 'quest', q.day_date, q.created_at, NULL
+    FROM public.quest_posts q WHERE q.trip_id = p_trip
+    UNION ALL
+    SELECT ph.photo_path, ph.user_id, 'challenge', ph.day_date, ph.created_at, NULL
+    FROM public.photo_posts ph WHERE ph.trip_id = p_trip
+    UNION ALL
+    SELECT a.photo_path, a.user_id, 'airport', a.day_date, a.created_at, NULL
+    FROM public.airport_claims a WHERE a.trip_id = p_trip AND a.photo_path IS NOT NULL
+    UNION ALL
+    -- New engine: approved proof photos (quest-proofs bucket) this viewer may see.
+    SELECT p.photo_path, p.user_id, 'proof',
+           coalesce(s.day, (p.created_at AT TIME ZONE coalesce(t.trip_timezone, t.home_timezone))::date),
+           p.created_at, p.id
+    FROM public.proofs p
+    JOIN public.trips t ON t.id = p.trip_id
+    LEFT JOIN public.trip_schedule s ON s.id = p.schedule_id
+    WHERE p.trip_id = p_trip AND p.photo_path IS NOT NULL AND p.photo_removed_at IS NULL AND NOT p.live
+      AND p.crew_status IN ('approved', 'not_needed')
+      AND trip_private.proof_photo_ok(p.id, auth.uid())
+  ) x
+  WHERE NOT EXISTS (SELECT 1 FROM public.photo_removed r WHERE r.trip_id = p_trip AND r.photo_path = x.photo_path)
+  ORDER BY x.created_at DESC;
+END
+$$;
 
 
 --

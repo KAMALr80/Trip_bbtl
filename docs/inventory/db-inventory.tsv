@@ -415,7 +415,7 @@ function	public	release_trip_day	p_trip uuid, p_date date	f	true						2026100201
 function	public	remove_photo	p_trip uuid, p_path text	f	true				EXECUTE		20261001055917_7163ef81-85a9-4a63-b74e-663e8597a0d7.sql	1	1	src/features/points/Seasons.tsx
 function	public	reopen_live	p_session uuid	f	true				EXECUTE		20261030140000_m3_live_and_crowns.sql	1	1	src/data/live.ts
 function	public	report_cost_payment	p_item uuid, p_amount_cents bigint, p_note text	f	true				EXECUTE		20261002015216_f867571e-817c-49ea-bb2e-49aeaebac36d.sql	1	1	src/features/at-home/TripCosts.tsx
-function	public	report_proof_photo	p_proof uuid, p_reason text	f	true				EXECUTE		20261104130000_m6_moderation.sql	1	1	src/data/moderation.ts
+function	public	report_proof_photo	p_proof uuid, p_reason text	f	true				EXECUTE		20261104130000_m6_moderation.sql	1	2	src/data/moderation.ts src/features/points/Seasons.tsx
 function	public	request_host_swap	p_trip uuid, p_week integer, p_to uuid	f	true				EXECUTE		20261002033304_2ae6f19b-aef9-4246-a62d-9f1a5e21c7c3.sql	1	1	src/features/at-home/HostSwaps.tsx
 function	public	request_room	p_trip uuid, p_interest text	f	true						20261002213413_8874cf4a-9ca1-4902-b6c5-ff3879ee5b18.sql	1	0	
 function	public	reschedule_preview	p_trip uuid, p_every integer, p_count integer	f	true						20261002022825_07b81448-6efe-4855-90a0-76ffec10d339.sql	1	0	
@@ -528,7 +528,7 @@ function	public	trip_guide	p_trip uuid	f	true				EXECUTE		20261031100000_m3_jour
 function	public	trip_invite_preview	p_code text	f	true				EXECUTE		20261002053604_c6470a40-9d7e-46d6-be84-00a03103769d.sql	3	2	src/features/setup/TripSheets.tsx src/features/trip/InvitePreview.tsx
 function	public	trip_peek	p_trip uuid	f	true				EXECUTE		20261003073655_1047ce89-63b5-46bc-a963-8fd5e56bf189.sql	1	2	src/features/onboarding/BetaAccess.tsx src/features/trip/TripList.tsx
 function	public	trip_phase	p_trip uuid, p_at timestamp with time zone	f	true				EXECUTE		20261026100000_m2_rooms_trips_phase_engine.sql	1	1	src/data/phase.ts
-function	public	trip_photos	p_trip uuid	f	true				EXECUTE		20261001055917_7163ef81-85a9-4a63-b74e-663e8597a0d7.sql	1	3	src/features/points/Seasons.tsx src/features/trip/ArchivedTrip.tsx src/features/trip/JourneyMap.tsx
+function	public	trip_photos	p_trip uuid	f	true				EXECUTE		20261201100000_qa_retest_fixes.sql	2	3	src/features/points/Seasons.tsx src/features/trip/ArchivedTrip.tsx src/features/trip/JourneyMap.tsx
 function	public	trip_pot	p_trip uuid	f	true				EXECUTE		20261002095557_4b31fb84-db5e-44a8-8f11-686a2029298f.sql	1	1	src/features/at-home/TripCosts.tsx
 function	public	trip_price	p_trip uuid, p_headcount integer	f	true				EXECUTE		20261002034338_5eeea1c2-c81e-46ba-8a29-93d610005276.sql	1	1	src/features/trip/TripUnlock.tsx
 function	public	trip_roster	p_trip uuid	f	true				EXECUTE		20261001043440_510aebe2-d821-49ad-8452-42b8fd98758f.sql	2	4	src/data/queries.ts src/data/trips.ts src/features/culture/CultureExperiences.tsx src/features/culture/Inspiration.tsx
@@ -786,7 +786,7 @@ function	trip_private	lab_extra	p_trip uuid, p_action text, p_arg text	t	true			
 function	trip_private	lab_guard	p_trip uuid	t	true						20261002041439_9be2f1cd-866f-4ffd-94a1-af116d6d032a.sql	1	0	
 function	trip_private	lab_itinerary	p_trip uuid	t	true				EXECUTE		20261002041439_9be2f1cd-866f-4ffd-94a1-af116d6d032a.sql	1	0	
 function	trip_private	lab_jump	p_trip uuid, p_phase text	t	true				EXECUTE		20261124100000_lab_jump_keeps_itinerary.sql	2	0	
-function	trip_private	lab_move_itinerary	p_trip uuid, p_days integer	t	true						20261124100000_lab_jump_keeps_itinerary.sql	1	0	
+function	trip_private	lab_move_itinerary	p_trip uuid, p_days integer	t	true						20261201100000_qa_retest_fixes.sql	2	0	
 function	trip_private	lab_r17	p_trip uuid, p_action text	t	true				EXECUTE		20261002061513_3de59ba7-2343-48e6-8af2-8210734342ef.sql	1	0	
 function	trip_private	lab_role	p_trip uuid, p_role text	t	true				EXECUTE		20261002041439_9be2f1cd-866f-4ffd-94a1-af116d6d032a.sql	1	0	
 function	trip_private	lab_shift	p_trip uuid, p_target text, p_day integer	t	true				EXECUTE		20261124100000_lab_jump_keeps_itinerary.sql	3	0	
@@ -1063,7 +1063,7 @@ function	trip_private	speed_bonus_ok	p_revealed timestamp with time zone, p_fini
 function	trip_private	spend_credits	p_trip uuid, p_action text	t	true				EXECUTE		20261002223245_4c843674-2dcd-4d21-9017-b3732a0fda52.sql	2	0	
 function	trip_private	spin_next_game	p_trip uuid	t	true				EXECUTE		20261005031128_e385e871-ecf2-484d-93d3-f31b7c53416d.sql	7	0	
 function	trip_private	stamp_trip	p_trip uuid	t	true						20261102110000_m5_passport.sql	1	0	
-function	trip_private	standings	p_trip uuid, p_season text	t	true						20261030100000_m3_points_ledger.sql	1	0	
+function	trip_private	standings	p_trip uuid, p_season text	t	true						20261201100000_qa_retest_fixes.sql	2	0	
 function	trip_private	start_game_turns	p_trip uuid, p_week integer, p_cards integer, p_random boolean	t	true				EXECUTE		20261002104152_3d89b803-5e0f-4b61-83ee-36c93a8a0e03.sql	3	0	
 function	trip_private	step_down	p_trip uuid, p_to uuid	t	true				EXECUTE		20261002223245_4c843674-2dcd-4d21-9017-b3732a0fda52.sql	2	0	
 function	trip_private	submit_checkin	p_trip uuid, p_context text, p_key text, p_answers jsonb	t	true				EXECUTE			0	0	
@@ -1096,7 +1096,7 @@ function	trip_private	trip_open	p_trip uuid	t	true				EXECUTE		20261001060850_b3
 function	trip_private	trip_peek	p_trip uuid	t	true				EXECUTE		20261004085445_83e7b819-adbc-43ef-bd6c-74f933e72093.sql	2	0	
 function	trip_private	trip_phase	p_trip uuid, p_at timestamp with time zone	t	true						20261026100000_m2_rooms_trips_phase_engine.sql	1	0	
 function	trip_private	trip_phase_windows	p_trip uuid	t	true						20261026120000_m2_setup_call_nights_schedule.sql	1	0	
-function	trip_private	trip_photos	p_trip uuid	t	true				EXECUTE		20261001055917_7163ef81-85a9-4a63-b74e-663e8597a0d7.sql	1	0	
+function	trip_private	trip_photos	p_trip uuid	t	true				EXECUTE		20261201100000_qa_retest_fixes.sql	2	0	
 function	trip_private	trip_pot	p_trip uuid	t	true				EXECUTE		20261002095557_4b31fb84-db5e-44a8-8f11-686a2029298f.sql	1	0	
 function	trip_private	trip_price	p_trip uuid, p_headcount integer	t	true				EXECUTE		20261005154302_ba6aa404-5943-406c-862e-1dfa2ed6565a.sql	2	0	
 function	trip_private	trip_roster	p_trip uuid	t	true				EXECUTE		20261107100000_privacy_and_join_names.sql	3	0	

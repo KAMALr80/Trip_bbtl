@@ -8851,6 +8851,7 @@ export type Database = {
           created_at: string;
           day_date: string;
           photo_path: string;
+          proof_id: string;
           source: string;
           user_id: string;
         }[];
