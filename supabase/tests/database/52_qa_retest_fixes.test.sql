@@ -1,9 +1,9 @@
--- QA retest (2026-11-30): a deleted account's points stay on the board (F-01), the Photo Wall shows
--- the new engine's approved quest photos (R-03, R-04, R-05, D-04), and the Test Lab can move day
--- tags forward without a duplicate key (P-14, TL-03).
+-- QA retest (2026-11-30): a deleted account's points stay on the board (F-01) but never win the
+-- crown, the Photo Wall shows the new engine's approved quest photos (R-03, R-04, R-05, D-04), and
+-- the Test Lab can move day tags forward without a duplicate key (P-14, TL-03).
 BEGIN;
 \ir ../_helpers.psql
-SELECT plan(12);
+SELECT plan(13);
 
 SELECT tests.create_user('cap', 30);
 SELECT tests.create_user('pl', 30);
@@ -33,6 +33,9 @@ SELECT is((SELECT count(*)::int FROM trip_private.standings(pg_temp.id('trip'), 
           'next to every crew member, each once');
 SELECT is((SELECT count(*)::int FROM trip_private.standings(pg_temp.id('trip'), 'preflight') WHERE user_id = pg_temp.id('gone')), 0,
           'only in the season they scored in');
+SELECT trip_private.crown_season(pg_temp.id('trip'), 'trip_season', 'fallback');
+SELECT is((SELECT array_agg(user_id) FROM public.trip_crowns WHERE trip_id = pg_temp.id('trip') AND season = 'trip_season'),
+          ARRAY[pg_temp.id('pl')], 'the crown goes to the top crew member, not the deleted account');
 
 -- Photo Wall ----------------------------------------------------------------------------------
 INSERT INTO ids SELECT x.k, gen_random_uuid() FROM (VALUES ('s1'), ('s2'), ('s3'), ('s4'), ('p_ok'), ('p_wait'), ('p_flag'), ('p_hidden')) x(k);

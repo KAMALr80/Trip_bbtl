@@ -6514,11 +6514,11 @@ BEGIN
   IF t.play_mode = 'solo' THEN
     v_goal := trip_private.solo_goal(p_trip, p_season);
     INSERT INTO public.trip_crowns (trip_id, season, user_id, points, solo_goal)
-    SELECT p_trip, p_season, s.user_id, s.points, v_goal FROM trip_private.standings(p_trip, p_season) s
+    SELECT p_trip, p_season, s.user_id, s.points, v_goal FROM trip_private.ranked_standings(p_trip, p_season, false) s
     WHERE v_goal > 0 AND s.points >= v_goal;
   ELSE
     INSERT INTO public.trip_crowns (trip_id, season, user_id, points)
-    SELECT p_trip, p_season, s.user_id, s.points FROM trip_private.standings(p_trip, p_season) s
+    SELECT p_trip, p_season, s.user_id, s.points FROM trip_private.ranked_standings(p_trip, p_season, false) s
     WHERE s.rank = 1 AND s.points > 0;
   END IF;
 END
@@ -12733,6 +12733,45 @@ $$;
 
 
 --
+-- Name: ranked_standings(uuid, text, boolean); Type: FUNCTION; Schema: trip_private; Owner: -
+--
+
+CREATE FUNCTION trip_private.ranked_standings(p_trip uuid, p_season text, p_former boolean) RETURNS TABLE(user_id uuid, points integer, rank integer, showcase_points integer, last_earned_at timestamp with time zone)
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  WITH totals AS (
+    SELECT m.user_id,
+           coalesce(sum(l.points), 0)::int AS points,
+           coalesce(sum(l.points) FILTER (WHERE l.source = 'showcase'), 0)::int AS showcase_points,
+           max(l.earned_at) AS last_earned_at
+    FROM public.trip_members m
+    LEFT JOIN public.points_ledger l
+      ON l.trip_id = m.trip_id AND l.user_id = m.user_id AND l.season = p_season AND l.status = 'approved'
+    WHERE m.trip_id = p_trip AND m.status = 'approved'
+    GROUP BY m.user_id
+    UNION ALL
+    -- Deleted accounts: their earned points stay on the board (the app shows "Former player").
+    SELECT l.user_id,
+           sum(l.points)::int,
+           coalesce(sum(l.points) FILTER (WHERE l.source = 'showcase'), 0)::int,
+           max(l.earned_at)
+    FROM public.points_ledger l
+    WHERE p_former AND l.trip_id = p_trip AND l.season = p_season AND l.status = 'approved'
+      AND NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id = l.user_id)
+      AND NOT EXISTS (SELECT 1 FROM public.trip_members m
+                      WHERE m.trip_id = l.trip_id AND m.user_id = l.user_id AND m.status = 'approved')
+    GROUP BY l.user_id
+  )
+  SELECT t.user_id, t.points,
+         (rank() OVER (ORDER BY t.points DESC, t.showcase_points DESC, t.last_earned_at ASC NULLS LAST))::int,
+         t.showcase_points, t.last_earned_at
+  FROM totals t
+  ORDER BY 3, t.user_id
+$$;
+
+
+--
 -- Name: rate_content(uuid, text, text, text, integer); Type: FUNCTION; Schema: trip_private; Owner: -
 --
 
@@ -15734,34 +15773,7 @@ CREATE FUNCTION trip_private.standings(p_trip uuid, p_season text) RETURNS TABLE
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-  WITH totals AS (
-    SELECT m.user_id,
-           coalesce(sum(l.points), 0)::int AS points,
-           coalesce(sum(l.points) FILTER (WHERE l.source = 'showcase'), 0)::int AS showcase_points,
-           max(l.earned_at) AS last_earned_at
-    FROM public.trip_members m
-    LEFT JOIN public.points_ledger l
-      ON l.trip_id = m.trip_id AND l.user_id = m.user_id AND l.season = p_season AND l.status = 'approved'
-    WHERE m.trip_id = p_trip AND m.status = 'approved'
-    GROUP BY m.user_id
-    UNION ALL
-    -- Deleted accounts: their earned points stay on the board (the app shows "Former player").
-    SELECT l.user_id,
-           sum(l.points)::int,
-           coalesce(sum(l.points) FILTER (WHERE l.source = 'showcase'), 0)::int,
-           max(l.earned_at)
-    FROM public.points_ledger l
-    WHERE l.trip_id = p_trip AND l.season = p_season AND l.status = 'approved'
-      AND NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id = l.user_id)
-      AND NOT EXISTS (SELECT 1 FROM public.trip_members m
-                      WHERE m.trip_id = l.trip_id AND m.user_id = l.user_id AND m.status = 'approved')
-    GROUP BY l.user_id
-  )
-  SELECT t.user_id, t.points,
-         (rank() OVER (ORDER BY t.points DESC, t.showcase_points DESC, t.last_earned_at ASC NULLS LAST))::int,
-         t.showcase_points, t.last_earned_at
-  FROM totals t
-  ORDER BY 3, t.user_id
+  SELECT * FROM trip_private.ranked_standings(p_trip, p_season, true)
 $$;
 
 
@@ -33938,6 +33950,14 @@ GRANT ALL ON FUNCTION trip_private.quick_vote_totals(p_vote uuid) TO service_rol
 --
 
 REVOKE ALL ON FUNCTION trip_private.quiet_shift(p_at timestamp with time zone, p_zone text, p_start time without time zone, p_end time without time zone, p_deadline timestamp with time zone, p_earliest timestamp with time zone) FROM PUBLIC;
+
+
+--
+-- Name: FUNCTION ranked_standings(p_trip uuid, p_season text, p_former boolean); Type: ACL; Schema: trip_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION trip_private.ranked_standings(p_trip uuid, p_season text, p_former boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION trip_private.ranked_standings(p_trip uuid, p_season text, p_former boolean) TO service_role;
 
 
 --

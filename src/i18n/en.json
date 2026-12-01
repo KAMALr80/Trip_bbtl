@@ -103,7 +103,7 @@
     "loadFailedOffline": "You're offline. Reconnect and try again.",
     "retry": "Try again",
     "planComing": "The plan is coming",
-    "noPlanLeader":"No plan yet. Tap ✏️ above to add days, stays, flights and spots.",
+    "noPlanLeader": "No plan yet. Tap ✏️ above to add days, stays, flights and spots.",
     "noPlanPlayer": "No plan yet. Your Captain adds the days, stays and spots here.",
     "shareTrip": "Share this trip · inspire someone"
   },
