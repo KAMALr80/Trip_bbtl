@@ -1,4 +1,5 @@
 import { rpc } from "@/data/rpc";
+import { signWallPhotos } from "@/data/photos";
 import { tripDisplayName } from "@/lib/trip-display-name";
 import { confirmInApp } from "@/lib/confirm";
 import { safeSetItem } from "@/lib/safe-storage";
@@ -58,6 +59,8 @@ type Photo = {
   source: string;
   day_date: string;
   created_at: string;
+  /** Set for the new engine's quest photos; they are reported through report_proof_photo. */
+  proof_id: string | null;
 };
 type Reaction = { photo_path: string; user_id: string; emoji: string };
 type Base = { trip: TripWithRole; members: Member[]; cards: PlayerWithAvatar[]; userId: string };
@@ -734,18 +737,7 @@ function usePhotos(tripId: string) {
     setPhotos(list);
     setReactions(r.data ?? []);
     setLoaded(true);
-    const paths = [...new Set(list.map((x) => x.photo_path))];
-    if (paths.length) {
-      const { data } = await supabase.storage.from("trip-photos").createSignedUrls(paths, 3600);
-      if (data)
-        setUrls(
-          Object.fromEntries(
-            data
-              .filter((x) => x.signedUrl && x.path)
-              .map((x) => [x.path as string, x.signedUrl as string]),
-          ),
-        );
-    }
+    if (list.length) setUrls(await signWallPhotos(list));
   };
   useEffect(() => {
     void refresh();
@@ -757,6 +749,7 @@ const sourceLabel: Record<string, string> = {
   quest: "🧭 Quest",
   challenge: "📸 Challenge",
   airport: "✈️ Airport",
+  proof: "📸 Play",
 };
 export function PhotoWall({ trip, members, cards, userId }: Base) {
   const { photos, reactions, urls, loaded, refresh } = usePhotos(trip.id);
@@ -887,9 +880,18 @@ export function PhotoWall({ trip, members, cards, userId }: Base) {
     if (error) setMsg(friendlyError(error));
     await refresh();
   }
-  async function report(path: string) {
+  async function report(path: string, proofId: string | null) {
     const reason = window.prompt("What's wrong with this photo? (optional)") ?? null;
     if (reason === null) return;
+    if (proofId) {
+      // A quest photo goes to the TripJunkies photo review, the same as Report in Crew Check.
+      const { error } = await rpc("report_proof_photo", {
+        p_proof: proofId,
+        p_reason: reason.slice(0, 200),
+      });
+      setMsg(error ? friendlyError(error) : translate("photoWall.reported"));
+      return;
+    }
     const { error } = await supabase.from("photo_reports").insert({
       trip_id: trip.id,
       photo_path: path,
@@ -1129,12 +1131,12 @@ export function PhotoWall({ trip, members, cards, userId }: Base) {
               ))}
             </div>
             <div className="flex justify-center gap-2 mt-3">
-              {!closed && (
+              {!closed && !(open.proof_id && open.user_id === userId) && (
                 <Button
                   variant="ghost"
                   size="sm"
                   className="text-background"
-                  onClick={() => void report(open.photo_path)}
+                  onClick={() => void report(open.photo_path, open.proof_id)}
                 >
                   <Flag /> Report
                 </Button>

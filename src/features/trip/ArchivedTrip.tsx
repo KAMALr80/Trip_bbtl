@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { signWallPhotos } from "@/data/photos";
 import type { PlayerWithAvatar } from "@/lib/player-cards";
 import type { TripWithRole } from "@/lib/trips";
 import { AvatarButton } from "@/features/players/PlayerCards";
@@ -56,10 +57,10 @@ export function ArchivedTrip({
       if (!active) return;
       setCrowns(champions.data ?? []);
       setStamp(stamps.data ?? null);
-      const paths = [...new Set((photoRows.data ?? []).map((p) => p.photo_path))].slice(0, 24);
-      if (!paths.length) return;
-      const { data } = await supabase.storage.from("trip-photos").createSignedUrls(paths, 3600);
-      if (active) setPhotos((data ?? []).flatMap((x) => (x.signedUrl ? [x.signedUrl] : [])));
+      const rows = (photoRows.data ?? []).slice(0, 24);
+      if (!rows.length) return;
+      const urls = await signWallPhotos(rows);
+      if (active) setPhotos([...new Set(rows.flatMap((r) => urls[r.photo_path] ?? []))]);
     })();
     return () => {
       active = false;

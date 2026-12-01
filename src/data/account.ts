@@ -8,8 +8,17 @@ export async function isAppAdmin() {
   return !!data;
 }
 
-export function touchLastSeen() {
-  return rpc("touch_last_seen");
+/** Marks the player as seen (captain_status uses it for the "Captain away" banner). Supabase
+ * builders only send when awaited, so this awaits; a failed touch is harmless. */
+export async function touchLastSeen() {
+  await rpc("touch_last_seen");
+}
+
+/** Saves the day/night appearance on the profile (the device keeps its own copy too). */
+export async function saveAppearance(value: "light" | "dark") {
+  const { data } = await supabase.auth.getUser();
+  if (data.user)
+    await supabase.from("profiles").update({ appearance: value }).eq("id", data.user.id);
 }
 
 /** Whether sign-up is open to everyone (`app_settings.public_launch`) or still private beta. */

@@ -447,7 +447,7 @@
   },
   "src/features/trip/Itinerary.tsx": {
     "no-restricted-syntax": {
-      "count": 48
+      "count": 46
     }
   },
   "src/features/trip/JourneyMap.tsx": {

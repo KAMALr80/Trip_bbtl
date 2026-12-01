@@ -1,4 +1,5 @@
 import { rpc } from "@/data/rpc";
+import { saveAppearance } from "@/data/account";
 import { safeSetItem } from "@/lib/safe-storage";
 import { friendlyError } from "@/lib/friendly-error";
 import { ROLE_TIPS } from "@/features/captain-tools/RoleTips";
@@ -45,10 +46,7 @@ export function AppearanceToggle() {
     document.documentElement.classList.toggle("light", value === "light");
     setLight(value === "light");
     window.dispatchEvent(new Event("tripjunkie-appearance-change"));
-    void supabase.auth.getUser().then(({ data }) => {
-      if (data.user)
-        void supabase.from("profiles").update({ appearance: value }).eq("id", data.user.id);
-    });
+    void saveAppearance(value);
   };
   return (
     <div className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4">
@@ -163,13 +161,7 @@ export function AppearanceQuickToggle() {
         document.documentElement.classList.toggle("light", next);
         safeSetItem("tripjunkie-appearance", next ? "light" : "dark");
         window.dispatchEvent(new Event("tripjunkie-appearance-change"));
-        void supabase.auth.getUser().then(({ data }) => {
-          if (data.user)
-            void supabase
-              .from("profiles")
-              .update({ appearance: next ? "light" : "dark" })
-              .eq("id", data.user.id);
-        });
+        void saveAppearance(next ? "light" : "dark");
       }}
     >
       {light ? <Moon /> : <Sun />}
