@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useStandings } from "@/data/live";
 import { useT } from "@/i18n";
 import { hasPreflight } from "@/features/trip/phase";
+import { playerName } from "@/lib/player-name";
 import type { TripWithRole, Member } from "@/lib/trips";
 import type { PlayerWithAvatar } from "@/lib/player-cards";
 
@@ -24,11 +25,9 @@ export function JourneyPhases({
   const [open, setOpen] = useState(false);
   const pre = useStandings(trip.id, "preflight").data ?? [];
   const season = useStandings(trip.id, "trip_season").data ?? [];
+  // A leader with no card or roster row deleted their account; their points stay on the board.
   const nickname = (id: string | undefined) =>
-    (id &&
-      (cards.find((c) => c.user_id === id)?.game_name ||
-        members.find((m) => m.user_id === id)?.display_name)) ||
-    t("journey.nobody");
+    id ? playerName(cards, members, id, t("player.former")) : t("journey.nobody");
   const line = (rows: typeof pre, emoji: string, label: string) => {
     const me = rows.find((r) => r.user_id === userId);
     return t("journey.line", {
