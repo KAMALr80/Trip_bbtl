@@ -42,8 +42,12 @@ def rows():
             continue
         if kind == "trip_quest" and "Window Seat" in r["review_note"]:
             kind = "ws_quest"
+        rooms = r["suggested_rooms"].split(",")
+        # Window Seat plays the same airport missions as Going on a Trip (founder PDF p.5).
+        if kind == "airport_mission" and rooms == ["trip"]:
+            rooms = ["trip", "window_seat"]
         yield {
-            "kind": kind, "rooms": r["suggested_rooms"].split(","), "modes": r["suggested_modes"].split(","),
+            "kind": kind, "rooms": rooms, "modes": r["suggested_modes"].split(","),
             "focus": FOCUS.get(r["suggested_focus"]), "culture": r["culture"] or None, "vibe": None,
             "difficulty": "medium" if kind == "sealed_quest" else None,
             "min_age": int(r["min_age"] or 13), "alcohol": r["alcohol"] == "t",
@@ -56,7 +60,7 @@ def rows():
         yield {
             "kind": r["kind"], "rooms": r["rooms"].split(","), "modes": r["modes"].split(","),
             "focus": r["focus"] or None, "culture": None, "vibe": r["vibe"] or None,
-            "difficulty": r["difficulty"] or None, "min_age": 13, "alcohol": False,
+            "difficulty": r["difficulty"] or None, "min_age": int(r.get("min_age") or 13), "alcohol": False,
             "title": r["title"] or None, "body": r["body"], "insight": r["insight"] or None,
             "choices": r["choices"].split("|") if r["choices"] else [],
             "answer": int(r["answer"]) if r["answer"] else None,

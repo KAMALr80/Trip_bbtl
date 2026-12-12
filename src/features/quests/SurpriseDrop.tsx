@@ -2,13 +2,17 @@
 // Bingo and Scavenger take a photo per square / find; Speed and Photo take one. The crew (and the
 // AI check, Q3) approve the photos, and the points are written when the drop closes (10–33, Q4).
 // Instead of photos a player can present it live at the next Game Night Live: a 👍 there = 10.
+// C1 (Dec 2026): every Trip Season room gets drops, at-home rooms Bingo and Scavenger only (done at home,
+// in the neighborhood or at a local store). Solo players' photos count on the honor system (no Crew Check).
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { openItem, useMySchedule, type ScheduleItem } from "@/data/daily";
 import { usePendingAction } from "@/data/offline/outbox";
 import { useClaimDropLive, useMyProofs, useSubmitDropProof, type Proof } from "@/data/proofs";
 import { useMinute } from "@/features/play/PhaseNotice";
+import { roomOf } from "@/features/trip/rooms";
 import { useT } from "@/i18n";
+import { confirmInApp } from "@/lib/confirm";
 import { friendlyError } from "@/lib/friendly-error";
 import type { TripWithRole } from "@/lib/trips";
 
@@ -25,10 +29,13 @@ export function SurpriseDrop({
   trip,
   userId,
   viewOnly,
+  teaser,
 }: {
   trip: TripWithRole;
   userId: string;
   viewOnly?: boolean | undefined;
+  /** Trip Season: show the sealed next drop when none is open (deck slide 7). */
+  teaser?: boolean | undefined;
 }) {
   const t = useT();
   const now = useMinute();
@@ -36,7 +43,29 @@ export function SurpriseDrop({
   const proofs = useMyProofs(trip.id);
   const claim = useClaimDropLive(trip.id);
   const drop = openItem(schedule.data, "surprise_drop", now);
-  if (!drop) return null;
+  const home = roomOf(trip.room).atHome;
+  const solo = trip.play_mode === "solo";
+  // Founder review: Bingo and the other drop games live on Play in Trip Season (R-342), but nothing
+  // showed there until a drop opened. The next one is sealed: its day stays a surprise.
+  if (!drop)
+    return teaser ? (
+      <section className="app-card mt-3 drop-teaser" aria-label={t("drops.nextTitle")}>
+        <p className="text-xs font-bold uppercase text-muted-foreground">
+          {t("drops.nextTitle")} · {t("drops.sealed")}
+        </p>
+        <p className="text-sm mt-1">
+          {t(
+            home
+              ? solo
+                ? "drops.nextLineHomeSolo"
+                : "drops.nextLineHome"
+              : solo
+                ? "drops.nextLineSolo"
+                : "drops.nextLine",
+          )}
+        </p>
+      </section>
+    ) : null;
   const game = (drop.variant ?? "photo") as Game;
   const mine = (proofs.data ?? []).filter((p) => p.schedule_id === drop.id);
   const live = mine.find((p) => p.live);
@@ -81,14 +110,24 @@ export function SurpriseDrop({
           />
         ))}
       </ul>
-      <p className="text-xs text-muted-foreground mt-2">{t("drops.scored")}</p>
-      {!viewOnly && trip.play_mode !== "solo" && mine.length === 0 && (
+      <p className="text-xs text-muted-foreground mt-2">
+        {t(solo ? "drops.scoredSolo" : "drops.scored")}
+      </p>
+      {!viewOnly && !solo && mine.length === 0 && (
         <div className="mt-2">
           <Button
             variant="outline"
             className="min-h-11 w-full"
             disabled={claim.isPending}
-            onClick={() => claim.mutate(drop.id)}
+            onClick={async () => {
+              // Founder review: presenting live replaces every photo in this drop (R-343), so ask first.
+              if (
+                await confirmInApp(
+                  t("drops.presentLiveConfirm", { game: t(`drops.games.${game}`) }),
+                )
+              )
+                claim.mutate(drop.id);
+            }}
           >
             {t("drops.presentLive")}
           </Button>
@@ -141,7 +180,11 @@ function DropPart({
     return (
       <li className="rounded-md border p-2 text-xs">
         {many && <span className="block font-semibold">{label}</span>}
-        {proof.crew_status === "waiting" ? t("drops.sent") : t("drops.approved")}
+        {proof.crew_status === "waiting"
+          ? t("drops.sent")
+          : proof.crew_status === "not_needed"
+            ? t("drops.done")
+            : t("drops.approved")}
       </li>
     );
   return (

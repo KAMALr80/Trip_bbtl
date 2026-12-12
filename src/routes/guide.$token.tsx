@@ -1,15 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { isShowcaseRoom, publicGuideTitle } from "@/features/guide/guide-title";
 import { GuideDays } from "@/features/guide/TripGuide";
+import { CulturePostcardReaction } from "@/features/guide/CulturePostcardReaction";
 import { useT } from "@/i18n";
 import { loadPublicGuide } from "@/lib/guide.functions";
 import { friendlyRange } from "@/lib/trip-dates";
 
-// The shareable, read-only guide or showcase page (M3-12, M3-13). Readable without signing in;
-// the server decides what it may show.
+// Published guides and showcases can be read without signing in.
 export const Route = createFileRoute("/guide/$token")({
   loader: ({ params }) => loadPublicGuide({ data: { token: params.token } }).catch(() => null),
   head: ({ loaderData }) => {
-    const title = loaderData ? `${loaderData.title} | TripJunkies™` : "Guide | TripJunkies™";
+    const title = loaderData
+      ? `${publicGuideTitle(loaderData)} | TripJunkies™`
+      : "Guide | TripJunkies™";
     return {
       meta: [
         { title },
@@ -28,21 +31,21 @@ export const Route = createFileRoute("/guide/$token")({
 function PublicGuide() {
   const t = useT();
   const guide = Route.useLoaderData();
+  const { token } = Route.useParams();
   return (
     <main className="min-h-dvh mx-auto max-w-lg px-[18px] pb-16 pt-8 text-foreground">
       {!guide ? (
         <p className="text-sm">{t("guide.publicMissing")}</p>
       ) : (
         <>
-          <h1 className="font-display text-3xl font-extrabold">
-            {guide.room === "explore_culture" || guide.room === "show_culture"
-              ? t("guide.publicShowcase", { title: guide.title })
-              : t("guide.publicTitle", { title: guide.title })}
-          </h1>
+          <h1 className="font-display text-3xl font-extrabold">{publicGuideTitle(guide)}</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            {guide.place} · {friendlyRange(guide.startDate, guide.endDate)}
+            {/* The heading names the place for a travel guide, so the line under it names the trip. */}
+            {isShowcaseRoom(guide.room) ? guide.place : guide.title} ·{" "}
+            {friendlyRange(guide.startDate, guide.endDate)}
           </p>
           <GuideDays items={guide.items} startDate={guide.startDate} />
+          {guide.room === "show_culture" && <CulturePostcardReaction token={token} />}
         </>
       )}
       <p className="text-xs text-muted-foreground mt-10 text-center">{t("guide.publicFooter")}</p>

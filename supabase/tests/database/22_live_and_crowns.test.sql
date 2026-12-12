@@ -39,7 +39,8 @@ SELECT ok(public.live_present((SELECT id FROM ids WHERE k = 'live'), tests.user_
 SELECT tests.authenticate_as(tests.user_id('cap'));
 SELECT ok(NOT public.live_present((SELECT id FROM ids WHERE k = 'live'), tests.user_id('p1')), 'a second 👍 adds nothing');
 SELECT tests.clear_authentication();
-SELECT is(pg_temp.pts('p1'), 20 + (SELECT points FROM public.trip_schedule WHERE kind = 'sealed_quest' AND user_id = tests.user_id('p1')),
+SELECT is(pg_temp.pts('p1'), 20 + (SELECT points FROM public.trip_schedule WHERE kind = 'sealed_quest' AND user_id = tests.user_id('p1')
+                                    AND ref_id = (SELECT id FROM ids WHERE k = 'night')),
           'show up + present = 20, and their sealed quest for the night counts');
 
 -- ---------------------------------------------------------------- Awards (R-403, Q7)
@@ -103,6 +104,8 @@ SELECT throws_like($$SELECT public.open_live((SELECT id FROM ids WHERE k = 'trip
 SELECT tests.clear_authentication();
 
 -- Jet Setter, fallback (Q10): no crowning night and the last trip day's 9 PM has passed.
+-- (Its call nights go first: a call night ahead needs its Pre-Flight, Dec 2026.)
+DELETE FROM public.call_nights WHERE trip_id = (SELECT id FROM ids WHERE k = 'trip') AND starts_at > now();
 UPDATE public.trips SET start_date = current_date - 6, end_date = current_date - 2, crowning_at = NULL, preflight_days = 0
 WHERE id = (SELECT id FROM ids WHERE k = 'trip');
 SELECT trip_private.award_points((SELECT id FROM ids WHERE k = 'trip'), tests.user_id('p2'), 'trip_season', 'trip_quest', NULL, 10);
@@ -115,7 +118,7 @@ SELECT is((SELECT string_agg(u.handle, ',') FROM public.trip_crowns c JOIN tests
 -- Solo goal (R-507, Q5).
 SELECT tests.create_user('solo', 30);
 INSERT INTO ids SELECT 'solo', tests.create_trip(tests.user_id('solo'), 3, 4, 'a2c', 'UTC', 'Europe/Lisbon');
-UPDATE public.trips SET preflight_days = 4, play_mode = 'solo' WHERE id = (SELECT id FROM ids WHERE k = 'solo');
+UPDATE public.trips SET preflight_days = 4, room = 'window_seat', play_mode = 'solo' WHERE id = (SELECT id FROM ids WHERE k = 'solo');
 SELECT ok(trip_private.solo_goal((SELECT id FROM ids WHERE k = 'solo'), 'preflight') > 0, 'a solo trip has a Pre-Flight goal');
 SELECT trip_private.award_points((SELECT id FROM ids WHERE k = 'solo'), tests.user_id('solo'), 'preflight', 'showcase', NULL, 20);
 SELECT trip_private.crown_season((SELECT id FROM ids WHERE k = 'solo'), 'preflight', 'preflight_close');

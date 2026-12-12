@@ -15,6 +15,7 @@ import {
   Plane,
   ScanLine,
   Sparkles,
+  Gift,
   Ticket,
   Trophy,
   Users,
@@ -39,7 +40,7 @@ import { CrewCheck, QuestProofs } from "@/features/quests/QuestProofs";
 import { SurpriseDrop } from "@/features/quests/SurpriseDrop";
 import { GameNightLive } from "@/features/live/GameNightLive";
 import { useCrowns, usePointsBreakdown, useSoloGoal, useStandings } from "@/data/live";
-import { useMySchedule } from "@/data/daily";
+import { openItem, useMySchedule } from "@/data/daily";
 import { useMyProofs } from "@/data/proofs";
 import { supabase } from "@/integrations/supabase/client";
 import { friendlyError } from "@/lib/friendly-error";
@@ -57,11 +58,13 @@ import { wrapupState } from "@/features/postcard/wrapup";
 import { fmtWhen } from "@/lib/viewer-time";
 import { roomOf } from "@/features/trip/rooms";
 import { t as translate, useT } from "@/i18n";
+import { finalStandings } from "./final-standings";
+import { CrewAtGate, PlayHero } from "./PlayHero";
+import { useSeatCap } from "@/features/trip/SeatCap";
 import { playerName } from "@/lib/player-name";
 import { CallNightsCard, CrowningCard } from "@/features/play/TripNights";
 import { useQueryClient } from "@tanstack/react-query";
 import { tripToday, tripTz } from "@/lib/itinerary";
-import { friendlyRange } from "@/lib/trip-dates";
 import { tripDisplayName } from "@/lib/trip-display-name";
 import { hapticTap } from "@/lib/haptics";
 import preflightArt from "@/assets/play-phase-preflight.jpg";
@@ -74,7 +77,7 @@ import type { PlayerWithAvatar } from "@/lib/player-cards";
 type Phase = "preflight" | "takeoff" | "trip" | "wrapped";
 type Detail = "arcade" | "offline-night" | "solo" | "home" | "guide" | null;
 /** A standings row for the crown boards: ledger points (M3-01). */
-type Row = { user_id: string; total: number };
+type Row = { user_id: string; total: number; rank?: number | undefined };
 /** A crown, in the season names the older Wrapped screen uses. */
 type Champion = { season: "game" | "trip"; user_id: string; score: number };
 type Props = {
@@ -110,7 +113,8 @@ const PHASES: { id: Phase; label: string; art: string; tagline: string }[] = [
   },
   {
     id: "wrapped",
-    label: "Wrapped",
+    // The deck's name for the last phase, as on Captain Tools (was "Wrapped" here only).
+    label: "Baggage Claim",
     art: wrappedArt,
     tagline: "The points, crowns and memories from your trip.",
   },
@@ -217,37 +221,6 @@ function ComingCard({
   line: string;
 }) {
   return <FaceCard icon={icon} tone={tone} title={title} line={line} pill="Coming in this phase" />;
-}
-
-function SquadAvatars({
-  members,
-  cards,
-  onMember,
-}: {
-  members: Member[];
-  cards: PlayerWithAvatar[];
-  onMember?: ((id: string) => void) | undefined;
-}) {
-  const shown = members.slice(0, 4);
-  return (
-    <div className="play-squad-avatars" aria-label={`${members.length} in the squad`}>
-      {shown.map((m) => {
-        const c = cards.find((x) => x.user_id === m.user_id);
-        return (
-          <AvatarButton
-            key={m.user_id}
-            userId={m.user_id}
-            onOpen={onMember}
-            url={c?.avatarUrl}
-            name={c?.game_name || m.display_name || "Player"}
-            className="size-8"
-            wrapperClass="play-squad-avatar"
-          />
-        );
-      })}
-      {members.length > 4 && <span>+{members.length - 4}</span>}
-    </div>
-  );
 }
 
 function CrownBoard({
@@ -425,6 +398,23 @@ export function PlayHub(props: Props) {
   return <EnginePlayHub {...props} />;
 }
 
+/** The last points total a player saw on this trip's Play hub (this browser session). */
+function readSeenPoints(tripId: string): number | null {
+  try {
+    const v = window.sessionStorage.getItem(`tj-points-seen-${tripId}`);
+    return v === null || !Number.isFinite(Number(v)) ? null : Number(v);
+  } catch {
+    return null;
+  }
+}
+function writeSeenPoints(tripId: string, total: number) {
+  try {
+    window.sessionStorage.setItem(`tj-points-seen-${tripId}`, String(total));
+  } catch {
+    // Private mode or blocked storage: the pop just won't carry over.
+  }
+}
+
 function EnginePlayHub(props: Props) {
   const { trip, members, cards, userId, onMember } = props;
   const t = useT();
@@ -436,6 +426,7 @@ function EnginePlayHub(props: Props) {
     [pointPop, setPointPop] = useState(0),
     [displayPoints, setDisplayPoints] = useState(0),
     [error, setError] = useState("");
+  const hubShown = !phase && !detail;
   const [tripStarted, setTripStarted] = useState(false),
     [cultureKind, setCultureKind] = useState<string | null>(null);
   const scrolls = useRef<Record<string, number>>({});
@@ -454,8 +445,8 @@ function EnginePlayHub(props: Props) {
   const ledgerRows = usePointsBreakdown(trip.id, ledgerSeason).data ?? [];
   const soloGoal = useSoloGoal(trip.id, ledgerSeason, trip.play_mode === "solo").data ?? 0;
   // Both seasons' boards and the crowns come from the ledger (M3-16 retired the older scoring).
-  const toRows = (r: { user_id: string; points: number }[] | undefined): Row[] =>
-    (r ?? []).map((x) => ({ user_id: x.user_id, total: x.points }));
+  const toRows = (r: { user_id: string; points: number; rank?: number }[] | undefined): Row[] =>
+    (r ?? []).map((x) => ({ user_id: x.user_id, total: x.points, rank: x.rank }));
   const preRows = toRows(useStandings(trip.id, "preflight").data);
   const tripRows = toRows(useStandings(trip.id, "trip_season").data);
   const champions: Champion[] = (useCrowns(trip.id).data ?? []).map((c) => ({
@@ -501,13 +492,18 @@ function EnginePlayHub(props: Props) {
     };
   }, [load]);
   const rank = myStanding?.rank ?? 0;
+  const seatCap = useSeatCap(trip.id);
   const me = cards.find((c) => c.user_id === userId);
   useEffect(() => {
     const total = myStanding?.points;
     let timer: number | undefined;
     let frame: number | undefined;
-    if (typeof total === "number") {
-      const previous = previousPoints.current;
+    // Founder review (slide 17): the pop never showed, because points are earned on other screens
+    // (a phase page, Crew Check, Game Night) and the score card wasn't on screen when the total
+    // changed. Only count a change while the hub is showing, and remember the last total seen for
+    // this trip, so points earned elsewhere pop when the player comes back to Play.
+    if (typeof total === "number" && hubShown) {
+      const previous = previousPoints.current ?? readSeenPoints(trip.id);
       if (previous !== null && total > previous) {
         setPointPop(total - previous);
         hapticTap();
@@ -521,12 +517,13 @@ function EnginePlayHub(props: Props) {
         timer = window.setTimeout(() => setPointPop(0), 1400);
       } else setDisplayPoints(total);
       previousPoints.current = total;
+      writeSeenPoints(trip.id, total);
     }
     return () => {
       if (timer !== undefined) window.clearTimeout(timer);
       if (frame !== undefined) window.cancelAnimationFrame(frame);
     };
-  }, [myStanding?.points]);
+  }, [myStanding?.points, hubShown, trip.id]);
   const openPhase = (nextPhase: Phase) => {
     scrolls.current[shownPhase] = window.scrollY;
     setDetail(null);
@@ -619,6 +616,22 @@ function EnginePlayHub(props: Props) {
       pill: "New",
       action: () => openPhase(active),
     });
+  // Founder review (deck slide 7): an open Surprise Drop (Bingo, Scavenger Hunt…) is on Play's
+  // "Up now" for the whole crew, not only inside the Trip Season page.
+  const drop = openItem(schedule, "surprise_drop", nowMs);
+  if (drop)
+    up.push({
+      key: drop.id,
+      icon: <Gift />,
+      tone: "blue",
+      title: `${t("drops.title")} · ${t(`drops.games.${(drop.variant ?? "photo") as "photo"}`)}`,
+      line: drop.closes_at
+        ? t("drops.upNowLine", { time: fmtWhen(drop.closes_at, trip.home_timezone) })
+        : t("drops.upNowOpen"),
+      points: t("drops.upNowPoints"),
+      pill: "Live",
+      action: () => openPhase(active),
+    });
   if (up.length < 2 && pending)
     up.push({
       key: pending.id,
@@ -657,104 +670,111 @@ function EnginePlayHub(props: Props) {
     <div
       className={`play-hub ${cultureKind === "inspire" ? "window-play-scene" : cultureKind ? "home-play-scene" : ""}`}
     >
-      <header className="play-hub-heading">
-        <div className="min-w-0">
-          <h1>{tripDisplayName(trip.name)}</h1>
-          <p>
-            {trip.destination} · {friendlyRange(trip.start_date, trip.end_date)}
-          </p>
-        </div>
-        <SquadAvatars members={members} cards={cards} onMember={onMember} />
-      </header>
       <PhaseNotice trip={trip} viewOnly={props.viewOnly} />
-      <section className="play-score-card" aria-label="Your score">
-        <AvatarButton
-          userId={userId}
-          onOpen={() => setPassport(true)}
-          url={me?.avatarUrl}
-          name={me?.game_name || "Player"}
-          className="size-14"
-          wrapperClass="play-score-avatar"
-        />
-        <div className="min-w-0 flex-1">
-          <strong>
-            {local
-              ? trip.play_arrangement === "solo"
-                ? "Solo journey"
-                : `${readOfflineRoster(trip.id).length || 1} playing`
-              : `${displayPoints} pts`}
-          </strong>
-          <small>
-            {upcoming ? (
-              <>
-                {t("phases.upcoming")} · {firstOpens}
-              </>
-            ) : (
-              <>
-                {PHASES[indexOf(active)]?.label} ·{" "}
-                {active === "takeoff"
-                  ? "Travel day"
-                  : active === "wrapped"
-                    ? shortDate(trip.end_date)
-                    : `Day ${progress.day} of ${progress.total}`}
-              </>
-            )}
-          </small>
-          {!upcoming && (active === "preflight" || active === "trip") && (
-            <small>
-              {trip.play_mode === "solo"
-                ? soloGoal > 0 &&
-                  t("standings.goal", { points: myStanding?.points ?? 0, goal: soloGoal })
-                : rank > 0 &&
-                  t("standings.place", {
-                    race: t(`standings.race.${ledgerSeason}`),
-                    rank,
-                    count: standings.length,
-                  })}
-            </small>
-          )}
-          <Button variant="ghost" className="play-score-link" onClick={() => setPassport(true)}>
-            Tap your avatar → Passport
-          </Button>
-        </div>
-        {pointPop > 0 && (
-          <span className="play-points-pop" role="status">
-            +{pointPop}
-          </span>
-        )}
-        {onlineGroup && (
-          <div className="play-place">
-            <small>PLACE</small>
+      {/* Founder review (deck slide 21): the phase's art behind the trip, the countdown, the score
+          card and the route, shifting with each phase. */}
+      <PlayHero
+        trip={trip}
+        art={(PHASES[indexOf(active)] ?? PHASES[0]!).art}
+        current={upcoming ? null : engineId[active]}
+        bounds={bounds}
+        withPreflight={hasPreflight(trip)}
+        atHome={roomOf(trip.room).atHome}
+      >
+        <section className="play-score-card" aria-label="Your score">
+          <AvatarButton
+            userId={userId}
+            onOpen={() => setPassport(true)}
+            url={me?.avatarUrl}
+            name={me?.game_name || "Player"}
+            className="size-14"
+            wrapperClass="play-score-avatar"
+          />
+          <div className="min-w-0 flex-1">
             <strong>
-              #{(!upcoming && rank) || "–"} <span>of {standings.length || members.length}</span>
+              {local
+                ? trip.play_arrangement === "solo"
+                  ? "Solo journey"
+                  : `${readOfflineRoster(trip.id).length + (trip.room === "window_seat" ? 1 : 0) || 1} playing`
+                : `${displayPoints} pts`}
             </strong>
+            <small>
+              {upcoming ? (
+                <>
+                  {t("phases.upcoming")} · {firstOpens}
+                </>
+              ) : (
+                <>
+                  {PHASES[indexOf(active)]?.label} ·{" "}
+                  {active === "takeoff"
+                    ? "Travel day"
+                    : active === "wrapped"
+                      ? shortDate(trip.end_date)
+                      : `Day ${progress.day} of ${progress.total}`}
+                </>
+              )}
+            </small>
+            {!upcoming && (active === "preflight" || active === "trip") && (
+              <small>
+                {trip.play_mode === "solo"
+                  ? soloGoal > 0 &&
+                    t("standings.goal", { points: myStanding?.points ?? 0, goal: soloGoal })
+                  : rank > 0 &&
+                    t("standings.place", {
+                      race: t(`standings.race.${ledgerSeason}`),
+                      rank,
+                      count: standings.length,
+                    })}
+              </small>
+            )}
+            <Button variant="ghost" className="play-score-link" onClick={() => setPassport(true)}>
+              Tap your avatar → Passport
+            </Button>
+          </div>
+          {pointPop > 0 && (
+            <span className="play-points-pop" role="status">
+              +{pointPop}
+            </span>
+          )}
+          {onlineGroup && (
+            <div className="play-place">
+              <small>PLACE</small>
+              <strong>
+                #{(!upcoming && rank) || "–"} <span>of {standings.length || members.length}</span>
+              </strong>
+            </div>
+          )}
+          {/* C1 (Dec 2026): a solo player (Window Seat solo too) sees their own points by source,
+              Surprise Drops included. */}
+          {(onlineGroup || trip.play_mode === "solo") && (
+            <Button
+              variant="ghost"
+              className="play-breakdown"
+              aria-expanded={breakdown}
+              onClick={() => setBreakdown((v) => !v)}
+            >
+              See breakdown <ChevronDown className={breakdown ? "rotate-180" : ""} />
+            </Button>
+          )}
+        </section>
+        {breakdown && (
+          <div className="play-breakdown-panel">
+            {ledgerRows.length === 0 ? (
+              <span>{t("standings.nothingYet")}</span>
+            ) : (
+              ledgerRows.map((r) => (
+                <span key={r.source}>
+                  {r.label} <b>{r.points}</b>
+                </span>
+              ))
+            )}
           </div>
         )}
-        {onlineGroup && (
-          <Button
-            variant="ghost"
-            className="play-breakdown"
-            aria-expanded={breakdown}
-            onClick={() => setBreakdown((v) => !v)}
-          >
-            See breakdown <ChevronDown className={breakdown ? "rotate-180" : ""} />
-          </Button>
-        )}
-      </section>
-      {breakdown && (
-        <div className="play-breakdown-panel">
-          {ledgerRows.length === 0 ? (
-            <span>{t("standings.nothingYet")}</span>
-          ) : (
-            ledgerRows.map((r) => (
-              <span key={r.source}>
-                {r.label} <b>{r.points}</b>
-              </span>
-            ))
-          )}
-        </div>
-      )}
-      <PhaseRail trip={trip} current={active} upcoming={upcoming} onOpen={openPhase} />
+        <PhaseRail trip={trip} current={active} upcoming={upcoming} onOpen={openPhase} />
+      </PlayHero>
+      {members.length > 1 || onlineGroup ? (
+        <CrewAtGate trip={trip} members={members} cards={cards} cap={seatCap} onMember={onMember} />
+      ) : null}
       <div className="play-section-heading play-up-heading">
         <h2>Up now</h2>
         <span>
@@ -860,7 +880,12 @@ function PhasePage(
       {phase === props.current && (
         <>
           <CrewCheck trip={trip} members={members} viewOnly={props.viewOnly} />
-          <SurpriseDrop trip={trip} userId={userId} viewOnly={props.viewOnly} />
+          <SurpriseDrop
+            trip={trip}
+            userId={userId}
+            viewOnly={props.viewOnly}
+            teaser={phase === "trip" && roomOf(trip.room).pointsEnabled}
+          />
           <JournalPrompt trip={trip} userId={userId} viewOnly={props.viewOnly} />
           <QuestProofs trip={trip} userId={userId} viewOnly={props.viewOnly} />
           {phase === "trip" && <PostcardPicks trip={trip} viewOnly={props.viewOnly} />}
@@ -923,7 +948,7 @@ function PhasePage(
           icon={<Users />}
           tone="gold"
           title="One-phone progress"
-          line={`${readOfflineRoster(trip.id).length || "Add"} players · saved only on this phone`}
+          line={`${readOfflineRoster(trip.id).length + (trip.room === "window_seat" ? 1 : 0) || "Add"} players · saved only on this phone`}
           pill="Local"
           onClick={() => onDetail("offline-night")}
         />
@@ -1172,6 +1197,7 @@ function WrappedSummary({
   onMember?: ((id: string) => void) | undefined;
 }) {
   const [celebrate, setCelebrate] = useState(false);
+  const [standingsOpen, setStandingsOpen] = useState(false);
   useEffect(() => {
     const key = `tj-wrapped-crown-${trip.id}`;
     if (!champions.length || window.sessionStorage.getItem(key)) return;
@@ -1181,8 +1207,9 @@ function WrappedSummary({
     return () => window.clearTimeout(timer);
   }, [trip.id, champions.length]);
   const days = daysBetween(trip.start_date, trip.end_date) + 1;
-  const sorted = tripRows.length ? tripRows : preRows;
-  const me = sorted.findIndex((r) => r.user_id === userId) + 1;
+  // Season by season, like the Trip tab's Standings (R-501, R-505): the card and the list never add
+  // Pre-Flight and Trip Season points together.
+  const final = finalStandings(preRows, tripRows, userId);
   const champ = (season: string) => champions.find((c) => c.season === season);
   const name = (id: string | undefined) =>
     cards.find((c) => c.user_id === id)?.game_name ||
@@ -1223,16 +1250,48 @@ function WrappedSummary({
         tone="gold"
         title="Final standings"
         line={
-          me > 0 ? `You finished #${me} of ${sorted.length}` : "Final places appear after crowning"
+          final.mine
+            ? translate("standings.place", {
+                race: translate(`standings.race.${final.mine.season}`),
+                rank: final.mine.rank,
+                count: final.mine.count,
+              })
+            : "Final places appear after crowning"
         }
-        points={`${(preRows.find((r) => r.user_id === userId)?.total ?? 0) + (tripRows.find((r) => r.user_id === userId)?.total ?? 0)} pts`}
+        points={final.mine ? translate("play.pts", { count: final.mine.points }) : undefined}
+        onClick={final.races.length ? () => setStandingsOpen((v) => !v) : undefined}
       />
+      {/* Founder review: the arrow used to open nothing; it now shows each season's final places. */}
+      {standingsOpen &&
+        final.races.map((race) => (
+          <section
+            key={race.season}
+            className="mt-2"
+            aria-label={translate(`standings.race.${race.season}`)}
+          >
+            <h3 className="text-xs font-bold uppercase text-muted-foreground">
+              {translate(`standings.race.${race.season}`)}
+            </h3>
+            <ol className="mt-1 grid gap-1 text-sm">
+              {race.rows.map((r) => (
+                <li key={r.user_id} className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 truncate">
+                    #{r.rank} {name(r.user_id)}
+                    {r.user_id === userId ? ` · ${translate("play.you")}` : ""}
+                  </span>
+                  <b>{translate("play.pts", { count: r.total })}</b>
+                </li>
+              ))}
+            </ol>
+          </section>
+        ))}
       <div className="play-stamp-row">
         <span>TRIP</span>
         <span title={trip.destination}>{stampLabel(trip.destination)}</span>
         {champions.length > 0 && <span>CROWN</span>}
       </div>
-      <p className="play-photo-expiry">Trip photos are removed 15 days after the trip.</p>
+      {/* Photos go when the trip locks on Baggage Claim Day 7; postcard photos stay (R-607, Q11). */}
+      <p className="play-photo-expiry">{translate("play.photoExpiry")}</p>
     </>
   );
 }
@@ -1246,6 +1305,7 @@ function PlayDetail(
   },
 ) {
   const { detail, trip, members, cards, userId, viewOnly, onBack } = props;
+  const t = useT();
   const livePhase = hubPhase(useTripPhase(trip));
   if (detail === "arcade")
     return (
@@ -1264,6 +1324,11 @@ function PlayDetail(
           destination={trip.destination}
           games={nightGames}
           onExit={onBack}
+          windowSeatHost={
+            trip.room === "window_seat"
+              ? playerName(cards, members, userId, t("gameNight.host"))
+              : undefined
+          }
         />
       </div>
     );

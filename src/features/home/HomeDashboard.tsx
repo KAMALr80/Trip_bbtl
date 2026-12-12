@@ -1,4 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
+import { HomeSearch } from "@/features/home/HomeSearch";
 import { rpc } from "@/data/rpc";
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Check, LockKeyhole, Plane, Search, Share2 } from "lucide-react";
@@ -21,9 +22,14 @@ import { tripDisplayName } from "@/lib/trip-display-name";
 import { TripList } from "@/features/trip/TripList";
 import journeyArt from "@/assets/cinematic-journey-map.jpg";
 
-import airportSignoff from "@/assets/home-airport-signoff-diverse.jpg";
-import airportSignoffSmall from "@/assets/home-airport-signoff-diverse-768.webp";
+// One illustrated look (founder review): the old stock photo at the bottom is now illustrated art.
+import takeoffArt from "@/assets/play-phase-takeoff.jpg";
+import tripSeasonArt from "@/assets/play-phase-trip-season.jpg";
+import preflightArt from "@/assets/play-phase-preflight.jpg";
 import departuresBoardArt from "@/assets/home-departures-board.jpg";
+import nightCrewArt from "@/assets/signin-night-friends.jpg";
+// The sign-off has its own illustrated scene, so it never repeats the board's art above it.
+import signoffArt from "@/assets/home-airport-signoff.jpg";
 
 import { HomePhaseBanner } from "@/features/play/PhaseNotice";
 import { JoinDeclinedNotice } from "@/features/trip/JoinDeclinedNotice";
@@ -171,6 +177,7 @@ export function HomeDashboard({
   const flightReminder = useFlightReminders(active, userId);
   const homeLayout = useHomeLayout(userId);
   const [tile, setTile] = useState("a");
+  const [searchOpen, setSearchOpen] = useState(false);
   useEffect(() => {
     void rpc("boarding_tile").then((r) => setTile(r.data ?? "a"));
   }, []);
@@ -355,7 +362,7 @@ export function HomeDashboard({
   if (homeLayout === "trips_first") {
     const boardRows = [
       {
-        label: "GOING ON A TRIP",
+        label: "Going on a Trip",
         gate: "A",
         img: iconMap,
         action: () => setScreen("journey"),
@@ -363,7 +370,7 @@ export function HomeDashboard({
         detail: "",
       },
       {
-        label: "EXPLORE A CULTURE",
+        label: "Explore a Culture",
         gate: "B",
         img: iconHome,
         // Culture rooms are set up on the engine like every room (M3-13).
@@ -372,15 +379,19 @@ export function HomeDashboard({
         detail: "",
       },
       {
-        label: "INSPIRE SOMEONE",
+        // Inspiring someone = sharing your own culture (founder review): this was the only Home
+        // door to Show Your Culture, and it used to open Window Seat under another name.
+        label: "Inspire Someone",
         gate: "C",
         img: windowSeatArt,
-        action: () => void navigate({ to: "/trips/new", search: { room: "window_seat" } }),
+        action: () => void navigate({ to: "/trips/new", search: { room: "show_culture" } }),
         status: "ON TIME",
         detail: "",
       },
       {
-        label: "GAME NIGHT",
+        // The casual games, named like their screen; "Game Night" is the one-night room below and
+        // Game Night Live the present-and-vote screen (founder review).
+        label: "Games on Flight",
         gate: "D",
         img: gameOptionA,
         action: () => setScreen("arcade"),
@@ -388,7 +399,7 @@ export function HomeDashboard({
         detail: !gameNightLive && next ? boardCountdown(remaining) : "",
       },
       {
-        label: "PASSPORT JUNKIE",
+        label: "Passport Junkie",
         gate: "E",
         img: iconPassport,
         action: () => setScreen("passport"),
@@ -396,17 +407,17 @@ export function HomeDashboard({
         detail: "",
       },
     ];
+    // Founder review: "More ways to play" repeated the board. It now holds only the doors the board
+    // doesn't have, as "Connecting flights" with the board's glow.
+    // Founder review: more variety behind the board, all in the same illustrated style; one a day.
+    const boardScenes = [departuresBoardArt, nightCrewArt, takeoffArt, tripSeasonArt, preflightArt];
+    const boardArt =
+      boardScenes[Math.floor(Date.now() / 86_400_000) % boardScenes.length] ?? departuresBoardArt;
     const ways = [
       {
-        label: "Explore a Culture",
-        subline: "Play from home",
-        img: iconHome,
-        // Culture rooms are set up on the engine like every room (M3-13).
-        action: () => void navigate({ to: "/trips/new", search: { room: "explore_culture" } }),
-      },
-      {
-        label: "Inspire Someone",
-        subline: "Share the view",
+        // Window Seat under its own name (it was labelled "Inspire Someone").
+        label: "Window Seat",
+        subline: "Solo or a crew of 4",
         img: windowSeatArt,
         action: () => void navigate({ to: "/trips/new", search: { room: "window_seat" } }),
       },
@@ -418,10 +429,11 @@ export function HomeDashboard({
         action: () => void navigate({ to: "/trips/new", search: { room: "game_night" } }),
       },
       {
-        label: "Passport",
-        subline: "Your stamps",
-        img: iconPassport,
-        action: () => setScreen("passport"),
+        // Passport is already on the board (gate E); joining a trip needs a door on Home.
+        label: "Join with Code",
+        subline: "Your Captain's code",
+        img: iconBoarding,
+        action: () => open("Join a trip"),
       },
     ];
     return (
@@ -445,19 +457,35 @@ export function HomeDashboard({
           </span>
           ?
         </h1>
-        <Button variant="outline" className="home-live-search" onClick={() => explore()}>
+        {/* Founder review: the welcome letter sits with the greeting, not below the board. */}
+        <Button variant="ghost" className="home-live-letter" onClick={onWelcome}>
+          <img src={welcomeLetter} alt="" width={256} height={256} />
+          <span>
+            <small>{t("home.letterEyebrow")}</small>
+            <strong>{t("home.letterTitle")}</strong>
+          </span>
+          <ArrowRight size={16} aria-hidden />
+        </Button>
+        <Button variant="outline" className="home-live-search" onClick={() => setSearchOpen(true)}>
           <Search size={18} />
-          {/* It opens Explore, not a search (QA-14), so it says so. */}
+          {/* A real search now (founder review); the tour stays one of its results. */}
           <span>{i18n.t("home.exploreButton")}</span>
         </Button>
-        <section className="home-live-board-scene" aria-label="Departures board">
-          <img
-            className="home-live-board-photo"
-            src={departuresBoardArt}
-            alt="A diverse squad beneath an airport departures board at tropical sunset"
-            width={1536}
-            height={1024}
+        {searchOpen && (
+          <HomeSearch
+            onClose={() => setSearchOpen(false)}
+            onRoom={(room, country) =>
+              void navigate({ to: "/trips/new", search: country ? { room, country } : { room } })
+            }
+            onGames={() => setScreen("arcade")}
+            onPassport={() => setScreen("passport")}
+            onJoin={() => open("Join a trip")}
+            onJourney={() => setScreen("journey")}
+            onTour={() => explore()}
           />
+        )}
+        <section className="home-live-board-scene" aria-label="Departures board">
+          <img className="home-live-board-photo" src={boardArt} alt="" width={1536} height={1024} />
           <div className="home-live-board">
             <div className="home-live-board-head" aria-hidden="true">
               <strong>DEPARTURES</strong>
@@ -534,46 +562,26 @@ export function HomeDashboard({
               <Check size={16} /> Check in
             </Button>
           </section>
-        ) : (
-          <Button
-            variant="outline"
-            className="home-live-night w-full justify-start text-left"
-            onClick={onWelcome}
-          >
-            <img
-              src={welcomeLetter}
-              alt=""
-              width={256}
-              height={256}
-              className="size-16 object-contain"
-            />
-            <span>
-              <span className="eyebrow text-blue block">WELCOME ABOARD</span>
-              <strong className="font-display text-lg block">Your welcome letter</strong>
-              <small className="text-muted-foreground">Open your starting guide</small>
-            </span>
-            <ArrowRight className="ml-auto" size={18} />
-          </Button>
-        )}
-        <div className="home-live-section-title">
-          <h2 className="font-display text-xl font-extrabold">More ways to play</h2>
-        </div>
-        <div className="home-live-ways">
-          {ways.map((way) => (
-            <Button
-              key={way.label}
-              variant="ghost"
-              className={`home-live-way ${way.label === "Inspire Someone" ? "window-seat-shortcut" : ""}`}
-              onClick={way.action}
-            >
-              <span className="home-door-medallion">
-                <img src={way.img} alt="" width={104} height={104} />
-              </span>
-              <strong>{way.label}</strong>
-              <small>{way.subline}</small>
-            </Button>
-          ))}
-        </div>
+        ) : null}
+        <section className="home-live-connections" aria-labelledby="home-connections">
+          <h2 id="home-connections">{t("home.connections")}</h2>
+          <div className="home-live-ways">
+            {ways.map((way) => (
+              <Button
+                key={way.label}
+                variant="ghost"
+                className={`home-live-way ${way.label === "Inspire Someone" ? "window-seat-shortcut" : ""}`}
+                onClick={way.action}
+              >
+                <span className="home-door-medallion">
+                  <img src={way.img} alt="" width={104} height={104} />
+                </span>
+                <strong>{way.label}</strong>
+                <small>{way.subline}</small>
+              </Button>
+            ))}
+          </div>
+        </section>
         <div className="home-live-stamp-space" aria-hidden="true">
           <span>
             TRIPJUNKIES
@@ -582,15 +590,7 @@ export function HomeDashboard({
           </span>
         </div>
         <div className="home-live-signoff">
-          <img
-            src={airportSignoff}
-            srcSet={`${airportSignoffSmall} 768w, ${airportSignoff} 1536w`}
-            sizes="(max-width: 520px) 100vw, 768px"
-            alt="Four friends watching a plane take off at sunset"
-            loading="lazy"
-            width={1536}
-            height={1024}
-          />
+          <img src={signoffArt} alt="" loading="lazy" width={1600} height={912} />
           <BrandLockup className="home-signoff text-[clamp(28px,8vw,44px)]" />
         </div>
       </section>
@@ -833,15 +833,7 @@ export function HomeDashboard({
           </div>
         )}
         <div className="cinematic-home-signoff">
-          <img
-            src={airportSignoff}
-            srcSet={`${airportSignoffSmall} 768w, ${airportSignoff} 1536w`}
-            sizes="(max-width: 520px) 100vw, 768px"
-            alt="Four friends watching a plane take off at sunset"
-            loading="lazy"
-            width={1536}
-            height={1024}
-          />
+          <img src={signoffArt} alt="" loading="lazy" width={1600} height={912} />
           <BrandLockup className="home-signoff text-[clamp(28px,8vw,44px)]" />
         </div>
       </>

@@ -44,13 +44,19 @@ test("a Captain sets up a trip to Bali in five screens", async ({ page }) => {
   await next(page);
 
   await expect(page.getByRole("heading", { name: "Pre-Flight" })).toBeVisible();
-  await page.getByRole("button", { name: "More days" }).click();
+  // 1–7 days or Skip; a call night needs 2+ days (Dec 2026 add-on).
+  await expect(page.getByText("1 day", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add a call night" })).toHaveCount(0);
   await page.getByRole("button", { name: "More days" }).click();
   await page.getByRole("button", { name: "Add a call night" }).click();
   await page.getByLabel("Call link (optional)").fill("https://meet.example/bali");
   await next(page);
 
   await expect(page.getByRole("heading", { name: "Trip Season" })).toBeVisible();
+  // The Captain picks the crowning day; nothing is pre-filled (founder review).
+  await next(page);
+  await expect(page.getByRole("alert")).toHaveText("Pick the day and time.");
+  await page.getByRole("combobox", { name: "Day" }).selectOption(iso(inDays(13)));
   await next(page);
   await expect(page.getByRole("alert")).toHaveText("Add where it happens.");
   await page.getByLabel("Where").fill("The villa rooftop");
@@ -76,6 +82,18 @@ test("a Captain sets up a trip to Bali in five screens", async ({ page }) => {
 
   await page.getByRole("button", { name: "Done · open Play" }).click();
   await expect(page).toHaveURL(new RegExp(`/t/${sampleTrip.id}/play$`));
+});
+
+test("Home search's country fills the destination once, then leaves the URL", async ({ page }) => {
+  await signInWithMockBackend(page);
+  await page.goto("/trips/new?room=trip&country=PT");
+  await expect(page.getByRole("heading", { name: "Who's playing?" })).toBeVisible();
+  await page.getByRole("radio", { name: /My crew \(on the app\)/ }).click();
+  await next(page);
+  await expect(page.getByRole("heading", { name: "Where to?" })).toBeVisible();
+  await expect(page.getByRole("combobox").first()).toHaveValue("Portugal");
+  // A refresh from here must reload the saved draft, not start a new one from the country.
+  await expect(page).not.toHaveURL(/country=/);
 });
 
 test("a refresh keeps the screen, and can't skip ahead", async ({ page }) => {
@@ -104,4 +122,67 @@ test("off-app friends' names stay on the phone (R-006)", async ({ page }) => {
     calls.find((c) => c.fn === "create_trip_v2")?.body as { p_setup: Record<string, unknown> }
   ).p_setup;
   expect(setup).toMatchObject({ room: "game_night", playMode: "offline", crowningAt: null });
+});
+
+test("a solo player says what kind of traveler they are (R-351, founder review)", async ({
+  page,
+}) => {
+  const calls = await signInWithMockBackend(page, {
+    trip: sampleTrip,
+    rpc: { create_trip_v2: sampleTrip.id },
+  });
+  await page.goto("/trips/new?room=window_seat&country=PT");
+  await page.getByRole("radio", { name: /Just me/ }).click();
+  await next(page);
+  await expect(page.getByRole("heading", { name: "Where to?" })).toBeVisible();
+  await page.getByRole("combobox").nth(1).fill("Lisb");
+  await page.getByRole("option", { name: "Lisboa", exact: true }).click();
+  await next(page);
+
+  await expect(page.getByRole("heading", { name: "Trip basics" })).toBeVisible();
+  await expect(page.getByText("What kind of traveler are you?")).toBeVisible();
+  await pickDay(page, inDays(10));
+  await pickDay(page, inDays(13));
+  await next(page);
+  await expect(page.getByRole("alert")).toHaveText("Pick what kind of traveler you are (1 or 2).");
+  await page.getByRole("button", { name: "Foodie" }).click();
+  await page.getByRole("button", { name: "Explorer" }).click();
+  // Two at most: the rest wait until one is unpicked.
+  await expect(page.getByRole("button", { name: "Shopper" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Foodie" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await next(page);
+
+  await expect(page.getByRole("heading", { name: "Pre-Flight" })).toBeVisible();
+  await next(page);
+  await expect(page.getByRole("heading", { name: "Trip Season" })).toBeVisible();
+  await page.getByRole("combobox", { name: "Day" }).selectOption(iso(inDays(13)));
+  await next(page);
+  await expect.poll(() => calls.some((c) => c.fn === "create_trip_v2")).toBe(true);
+  const setup = (
+    calls.find((c) => c.fn === "create_trip_v2")?.body as { p_setup: Record<string, unknown> }
+  ).p_setup;
+  expect(setup).toMatchObject({ playMode: "solo", travelerTypes: ["foodie", "explorer"] });
+});
+
+test("each room offers the ways to play from the Dec 2026 room table (PDF p.3, Q39)", async ({
+  page,
+}) => {
+  await signInWithMockBackend(page);
+  const offered: Record<string, string[]> = {};
+  for (const room of ["trip", "window_seat", "explore_culture", "show_culture", "game_night"]) {
+    await page.goto(`/trips/new?room=${room}`);
+    const group = page.getByRole("radiogroup", { name: "Who's playing in this room?" });
+    await expect(group).toBeVisible();
+    offered[room] = (await group.getByRole("radio").allInnerTexts()).map((s) => s.split("\n")[0]!);
+  }
+  expect(offered).toEqual({
+    trip: ["My crew (on the app)"],
+    window_seat: ["Just me", "My crew (on the app)", "Friends off the app"],
+    explore_culture: ["My crew (on the app)"],
+    show_culture: ["Just me", "My crew (on the app)"],
+    game_night: ["My crew (on the app)", "Friends off the app"],
+  });
 });

@@ -10,6 +10,7 @@ import { useMyStamps } from "@/data/postcard";
 import { useMyProfilePrefs, usePlayerProfile, useProfileActions } from "@/data/profile";
 import { FoundingBadge } from "@/features/onboarding/LegalConsent";
 import { TravelerLevel } from "@/features/passport/PassportBook";
+import { RoomMark } from "@/features/passport/RoomMark";
 import { Avatar, RoleStamp } from "@/features/players/PlayerCards";
 import { useT } from "@/i18n";
 import { friendlyError } from "@/lib/friendly-error";
@@ -97,6 +98,15 @@ export function MeHome(props: Props) {
           <p className="font-display text-lg font-extrabold">{active.name}</p>
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <RoleStamp role={active.myRole} />
+            {/* The role they picked (Planner, Hype person or their own), not only Captain / Player. */}
+            {mine.trip_persona && (
+              <span className="rounded-full border border-border px-2 py-0.5 text-xs font-bold">
+                {t("me.tripRole", {
+                  role:
+                    mine.trip_persona.charAt(0).toLocaleUpperCase() + mine.trip_persona.slice(1),
+                })}
+              </span>
+            )}
           </div>
           <p className="mt-2 text-sm">
             <strong>{t("profile.excited")}</strong> {mine.most_excited || t("me.excitedEmpty")}
@@ -115,7 +125,6 @@ export function MeHome(props: Props) {
 
       <section className="mt-4" aria-label={t("me.moreTitle")}>
         <h2 className="font-display text-lg font-extrabold">{t("me.moreTitle")}</h2>
-        {row(t("me.notifications"), props.onNotifications, t("me.notificationsHint"))}
         {leader && row(t("me.captainTools"), props.onCaptainTools, active?.name)}
         {row(t("me.trips"), props.onTrips)}
         {row(t("me.help"), props.onHelp)}
@@ -240,7 +249,7 @@ function StampChoices() {
           return (
             <li key={s.trip_id} className="flex items-center gap-2 py-1">
               <span className="min-w-0 flex-1 truncate text-sm">
-                {s.trip_name} · {s.season_label}
+                <RoomMark room={s.room} /> {s.trip_name} · {s.season_label}
               </span>
               <Button
                 variant="ghost"

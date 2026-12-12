@@ -1,5 +1,5 @@
 - Keep Night Flight/Neon Night Out dark by default, persist optional light appearance locally, and follow approved visuals. The founder photos and US state flags are real files in `src/assets` (the Lovable `*.asset.json` CDN pointers 404 on Vercel, STG-05); keep new large photos out of git.
-- Keep Trip section choices per trip locally and full itinerary separate; reuse GameNightCalendar with existing night actions across views so schedules cannot diverge.
+- Keep Trip section choices per trip locally and full itinerary separate; reuse the existing night actions across views so schedules cannot diverge. (There is no Game Night Calendar screen; it isn't in the deck spec.)
 - Keep the first tour optional and replayable without resetting completion on replay, so returning members are never forced through onboarding.
 - Keep Explore tour content as local display-only sample data using shared presentation pieces, so replay never reads or mutates a real trip.
 - Keep optional haptics in the browser-only shared helper, never required for play; reduced-motion users get the same gameplay.

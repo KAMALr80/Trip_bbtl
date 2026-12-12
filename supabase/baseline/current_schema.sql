@@ -129,6 +129,8 @@ CREATE TABLE public.content_items (
     active boolean DEFAULT true NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    layer text,
+    task_type text,
     CONSTRAINT content_items_body_check CHECK (((length(body) >= 1) AND (length(body) <= 1000))),
     CONSTRAINT content_items_check CHECK (((answer >= 0) AND (answer < cardinality(choices)))),
     CONSTRAINT content_items_check1 CHECK (trip_private.content_text_safe(((((((((COALESCE(title, ''::text) || ' '::text) || body) || ' '::text) || COALESCE(insight, ''::text)) || ' '::text) || array_to_string(items, ' '::text)) || ' '::text) || array_to_string(choices, ' '::text)))),
@@ -137,12 +139,28 @@ CREATE TABLE public.content_items (
     CONSTRAINT content_items_focus_check CHECK ((focus = ANY (ARRAY['food'::text, 'music'::text, 'language'::text, 'fashion'::text, 'holidays'::text, 'history'::text, 'art'::text, 'games'::text, 'manners'::text, 'folklore'::text, 'film'::text]))),
     CONSTRAINT content_items_insight_check CHECK ((length(insight) <= 500)),
     CONSTRAINT content_items_items_check CHECK ((cardinality(items) <= 16)),
-    CONSTRAINT content_items_kind_check CHECK ((kind = ANY (ARRAY['daily_discovery'::text, 'daily_card'::text, 'sealed_quest'::text, 'showcase'::text, 'airport_mission'::text, 'home_mission'::text, 'drop_bingo'::text, 'drop_scavenger'::text, 'drop_speed'::text, 'drop_photo'::text, 'trip_quest'::text, 'ws_quest'::text, 'journal_prompt'::text, 'wrapup_question'::text, 'flight_game'::text]))),
+    CONSTRAINT content_items_kind_check CHECK ((kind = ANY (ARRAY['daily_discovery'::text, 'daily_card'::text, 'sealed_quest'::text, 'showcase'::text, 'airport_mission'::text, 'home_mission'::text, 'drop_bingo'::text, 'drop_scavenger'::text, 'drop_speed'::text, 'drop_photo'::text, 'trip_quest'::text, 'ws_quest'::text, 'journal_prompt'::text, 'wrapup_question'::text, 'flight_game'::text, 'answer_card'::text, 'ws_quick'::text, 'teach_prompt'::text]))),
+    CONSTRAINT content_items_layer_check CHECK ((layer = ANY (ARRAY['food'::text, 'music'::text, 'dance'::text, 'art'::text, 'language'::text, 'history'::text, 'traditions'::text, 'etiquette'::text, 'sports'::text, 'landmarks'::text, 'pop_culture'::text, 'people'::text, 'money'::text, 'fashion'::text, 'nature'::text, 'daily_life'::text]))),
     CONSTRAINT content_items_min_age_check CHECK ((min_age = ANY (ARRAY[13, 18, 21]))),
     CONSTRAINT content_items_modes_check CHECK (((modes <@ ARRAY['trip'::text, 'at_home'::text, 'solo'::text]) AND (cardinality(modes) > 0))),
     CONSTRAINT content_items_rooms_check CHECK ((rooms <@ ARRAY['trip'::text, 'window_seat'::text, 'explore_culture'::text, 'show_culture'::text, 'game_night'::text])),
+    CONSTRAINT content_items_task_type_check CHECK ((task_type = ANY (ARRAY['photo'::text, 'find'::text, 'spot'::text, 'taste'::text, 'make'::text, 'learn'::text, 'ask'::text, 'share'::text, 'play'::text, 'move'::text, 'listen'::text, 'reflect'::text]))),
     CONSTRAINT content_items_title_check CHECK ((length(title) <= 120))
 );
+
+
+--
+-- Name: COLUMN content_items.layer; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.content_items.layer IS 'Culture layer (founder PDF p.8): food, music, dance, art, language, history, traditions, etiquette, sports, landmarks, pop_culture, people, money, fashion, nature, daily_life.';
+
+
+--
+-- Name: COLUMN content_items.task_type; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.content_items.task_type IS 'Kind of task, so nobody gets the same kind twice (founder PDF p.8).';
 
 
 --
@@ -285,6 +303,16 @@ BEGIN
   RETURN v_id;
 EXCEPTION WHEN raise_exception THEN RETURN NULL;
 END $$;
+
+
+--
+-- Name: answer_board(uuid, date); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.answer_board(p_trip uuid, p_day date) RETURNS TABLE(answer_id uuid, author_id uuid, author_name text, prompt text, body text, posted_at timestamp with time zone, hearts integer, laughs integer, my_reaction text, mine boolean, reactions_open boolean)
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$ SELECT * FROM trip_private.answer_board(p_trip, p_day) $$;
 
 
 --
@@ -641,6 +669,16 @@ CREATE FUNCTION public.confirm_cost_payment(p_item uuid, p_user uuid, p_paid_cen
 
 
 --
+-- Name: confirm_crown_tie(uuid, text, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.confirm_crown_tie(p_trip uuid, p_season text, p_winner uuid) RETURNS void
+    LANGUAGE sql
+    SET search_path TO ''
+    AS $$ SELECT trip_private.confirm_crown_tie(p_trip, p_season, p_winner) $$;
+
+
+--
 -- Name: confirm_departure(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -668,6 +706,36 @@ CREATE FUNCTION public.content_feedback_summary() RETURNS TABLE(kind text, item_
     LANGUAGE sql
     SET search_path TO 'public'
     AS $$ SELECT * FROM trip_private.content_feedback_summary() $$;
+
+
+--
+-- Name: content_gen_begin(text, text, uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.content_gen_begin(p_key text, p_kind text, p_trip uuid, p_user uuid) RETURNS jsonb
+    LANGUAGE sql
+    SET search_path TO ''
+    AS $$ SELECT trip_private.content_gen_begin(p_key, p_kind, p_trip, p_user) $$;
+
+
+--
+-- Name: content_gen_end(text, text, text, uuid, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.content_gen_end(p_key text, p_status text, p_reason text, p_usage uuid, p_rejected integer) RETURNS void
+    LANGUAGE sql
+    SET search_path TO ''
+    AS $$ SELECT trip_private.content_gen_end(p_key, p_status, p_reason, p_usage, p_rejected) $$;
+
+
+--
+-- Name: content_gen_needs(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.content_gen_needs(p_trip uuid) RETURNS jsonb
+    LANGUAGE sql
+    SET search_path TO ''
+    AS $$ SELECT trip_private.content_gen_needs(p_trip) $$;
 
 
 --
@@ -1415,6 +1483,16 @@ END $$;
 
 
 --
+-- Name: heart_culture_postcard(text, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.heart_culture_postcard(p_token text, p_heart boolean) RETURNS boolean
+    LANGUAGE sql
+    SET search_path TO ''
+    AS $$ SELECT trip_private.heart_culture_postcard(p_token, p_heart) $$;
+
+
+--
 -- Name: heart_photo(uuid, uuid, boolean); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1911,6 +1989,16 @@ $$;
 
 
 --
+-- Name: my_culture_postcard_heart(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_culture_postcard_heart(p_token text) RETURNS boolean
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$ SELECT trip_private.my_culture_postcard_heart(p_token) $$;
+
+
+--
 -- Name: my_join_declines(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2038,6 +2126,16 @@ CREATE FUNCTION public.my_waiting_trips() RETURNS TABLE(trip_id uuid, name text,
     LANGUAGE sql
     SET search_path TO 'public'
     AS $$ SELECT * FROM trip_private.my_waiting_trips() $$;
+
+
+--
+-- Name: my_ws_ratings(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.my_ws_ratings(p_trip uuid) RETURNS TABLE(schedule_id uuid, day date, rating integer)
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$ SELECT * FROM trip_private.my_ws_ratings(p_trip) $$;
 
 
 --
@@ -2267,6 +2365,16 @@ CREATE FUNCTION public.player_profile(p_user uuid, p_trip uuid DEFAULT NULL::uui
 
 
 --
+-- Name: post_answer_card(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.post_answer_card(p_item uuid, p_body text) RETURNS integer
+    LANGUAGE sql
+    SET search_path TO ''
+    AS $$ SELECT trip_private.post_answer_card(p_item, p_body) $$;
+
+
+--
 -- Name: post_game_night_poll(uuid, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2304,6 +2412,16 @@ CREATE FUNCTION public.post_quest(p_trip uuid, p_date date, p_quest integer, p_p
     LANGUAGE sql
     SET search_path TO 'public'
     AS $$ SELECT trip_private.post_quest(p_trip,p_date,p_quest,p_photo) $$;
+
+
+--
+-- Name: post_teach_it(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.post_teach_it(p_item uuid, p_body text) RETURNS integer
+    LANGUAGE sql
+    SET search_path TO ''
+    AS $$ SELECT trip_private.post_teach_it(p_item, p_body) $$;
 
 
 --
@@ -2504,6 +2622,26 @@ CREATE FUNCTION public.rate_content(p_trip uuid, p_kind text, p_key text, p_text
     LANGUAGE sql
     SET search_path TO 'public'
     AS $$ SELECT trip_private.rate_content(p_trip,p_kind,p_key,p_text,p_vote) $$;
+
+
+--
+-- Name: rate_ws_day(uuid, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.rate_ws_day(p_item uuid, p_rating integer) RETURNS integer
+    LANGUAGE sql
+    SET search_path TO ''
+    AS $$ SELECT trip_private.rate_ws_day(p_item, p_rating) $$;
+
+
+--
+-- Name: react_answer(uuid, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.react_answer(p_answer uuid, p_emoji text) RETURNS void
+    LANGUAGE sql
+    SET search_path TO ''
+    AS $$ SELECT trip_private.react_answer(p_answer, p_emoji) $$;
 
 
 --
@@ -2774,6 +2912,16 @@ CREATE FUNCTION public.save_game_scores(p_trip uuid, p_week integer, p_rows json
     LANGUAGE sql
     SET search_path TO 'public'
     AS $$ SELECT trip_private.save_game_scores(p_trip,p_week,p_rows) $$;
+
+
+--
+-- Name: save_generated_content(text, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.save_generated_content(p_key text, p_items jsonb) RETURNS jsonb
+    LANGUAGE sql
+    SET search_path TO ''
+    AS $$ SELECT trip_private.save_generated_content(p_key, p_items) $$;
 
 
 --
@@ -3685,6 +3833,16 @@ CREATE FUNCTION public.take_over_captain(p_trip uuid) RETURNS void
 
 
 --
+-- Name: teach_it_board(uuid, date); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.teach_it_board(p_trip uuid, p_day date) RETURNS TABLE(entry_id uuid, author_id uuid, author_name text, prompt text, body text, posted_at timestamp with time zone, edited_at timestamp with time zone, mine boolean)
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$ SELECT * FROM trip_private.teach_it_board(p_trip, p_day) $$;
+
+
+--
 -- Name: team_capacities(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3769,9 +3927,9 @@ CREATE FUNCTION public.trip_phase(p_trip uuid, p_at timestamp with time zone DEF
 -- Name: trip_photos(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.trip_photos(p_trip uuid) RETURNS TABLE(photo_path text, user_id uuid, source text, day_date date, created_at timestamp with time zone)
+CREATE FUNCTION public.trip_photos(p_trip uuid) RETURNS TABLE(photo_path text, user_id uuid, source text, day_date date, created_at timestamp with time zone, proof_id uuid)
     LANGUAGE sql STABLE
-    SET search_path TO 'public'
+    SET search_path TO ''
     AS $$ SELECT * FROM trip_private.trip_photos(p_trip) $$;
 
 
@@ -3883,17 +4041,9 @@ CREATE FUNCTION public.unlock_extra_seats(p_trip uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-DECLARE rp record;
 BEGIN
   IF NOT trip_private.is_captain(p_trip) THEN RAISE EXCEPTION 'Only the Captain can add seats'; END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.trips WHERE id=p_trip AND play_arrangement IS NOT NULL) THEN RAISE EXCEPTION 'This room uses its existing seat limit'; END IF;
-  IF trip_private.is_window_room(p_trip) THEN RAISE EXCEPTION 'Bigger group? Start a Going on a Trip instead.'; END IF;
-  IF NOT trip_private.beta_free() THEN RAISE EXCEPTION 'Seat add-ons aren''t open yet. Nothing was charged.'; END IF;
-  IF EXISTS (SELECT 1 FROM public.trips WHERE id=p_trip AND extra_seats) THEN RETURN; END IF;
-  UPDATE public.trips SET extra_seats=true WHERE id=p_trip AND play_arrangement IS NOT NULL;
-  SELECT * INTO rp FROM trip_private.room_pricing(p_trip);
-  INSERT INTO public.orders(trip_id,captain_id,kind,label,tier,list_cents,discount_cents,amount_due_cents,status,collected_cents)
-  VALUES (p_trip, auth.uid(), 'seat_addon', '+6 seats', rp.addon_key, rp.addon_cents, rp.addon_cents, 0, 'beta_free', 0);
+  RAISE EXCEPTION 'This crew already has every seat its room allows. Bigger groups come in a later update.';
 END $$;
 
 
@@ -4015,6 +4165,16 @@ CREATE FUNCTION public.welcome_copy() RETURNS jsonb
     LANGUAGE sql STABLE
     SET search_path TO 'public'
     AS $$ SELECT jsonb_build_object('founder_intro',founder_intro,'faq',welcome_faq) FROM public.app_settings WHERE id=true $$;
+
+
+--
+-- Name: world_map(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.world_map() RETURNS TABLE(trip_id uuid, trip_name text, room text, kind text, country text, state text, culture text, season_label text, crowns text[], member boolean, players jsonb)
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$ SELECT * FROM trip_private.world_map() $$;
 
 
 --
@@ -4247,7 +4407,8 @@ BEGIN
     SELECT c.* FROM public.content_items c
     WHERE (p_kind IS NULL OR c.kind = p_kind)
       AND (p_reviewed IS NULL OR c.reviewed = p_reviewed)
-      AND (q = '%%' OR c.title ILIKE q OR c.body ILIKE q OR c.insight ILIKE q OR c.source_ref = btrim(p_query))
+      AND (q = '%%' OR c.title ILIKE q OR c.body ILIKE q OR c.insight ILIKE q OR c.source_ref = btrim(p_query)
+           OR c.source = btrim(p_query))
     ORDER BY c.kind, c.reviewed, c.created_at, c.id
     LIMIT 50 OFFSET greatest(coalesce(p_offset, 0), 0);
 END
@@ -4319,7 +4480,7 @@ BEGIN
   IF p_patch IS NULL OR jsonb_typeof(p_patch) <> 'object' OR p_patch = '{}'::jsonb THEN RAISE EXCEPTION 'Nothing to save'; END IF;
   SELECT string_agg(k, ', ' ORDER BY k) INTO v_bad FROM jsonb_object_keys(p_patch) k
   WHERE k NOT IN ('title', 'body', 'insight', 'items', 'choices', 'answer', 'rooms', 'modes', 'focus', 'culture', 'vibe',
-                  'difficulty', 'min_age', 'alcohol', 'reviewed', 'review_note', 'active');
+                  'difficulty', 'min_age', 'alcohol', 'reviewed', 'review_note', 'active', 'layer', 'task_type');
   IF v_bad IS NOT NULL THEN RAISE EXCEPTION 'These can''t be edited here: %', v_bad; END IF;
   SELECT * INTO c FROM public.content_items WHERE id = p_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'That item doesn''t exist'; END IF;
@@ -4328,7 +4489,7 @@ BEGIN
   SET title = n.title, body = n.body, insight = n.insight, items = n.items, choices = n.choices, answer = n.answer,
       rooms = n.rooms, modes = n.modes, focus = n.focus, culture = n.culture, vibe = n.vibe, difficulty = n.difficulty,
       min_age = n.min_age, alcohol = n.alcohol, reviewed = n.reviewed, review_note = n.review_note, active = n.active,
-      updated_at = now()
+      layer = n.layer, task_type = n.task_type, updated_at = now()
   WHERE id = p_id
   RETURNING * INTO n;
   SELECT string_agg(k, ', ' ORDER BY k) INTO v_keys FROM jsonb_object_keys(p_patch) k;
@@ -4494,6 +4655,38 @@ END $$;
 
 
 --
+-- Name: answer_board(uuid, date); Type: FUNCTION; Schema: trip_private; Owner: -
+--
+
+CREATE FUNCTION trip_private.answer_board(p_trip uuid, p_day date) RETURNS TABLE(answer_id uuid, author_id uuid, author_name text, prompt text, body text, posted_at timestamp with time zone, hearts integer, laughs integer, my_reaction text, mine boolean, reactions_open boolean)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE t public.trips;
+BEGIN
+  IF NOT trip_private.is_trip_member(p_trip, auth.uid()) THEN RAISE EXCEPTION 'Join this trip first'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.answer_card_answers WHERE trip_id = p_trip AND day = p_day AND user_id = auth.uid()) THEN
+    RETURN;
+  END IF;
+  SELECT * INTO t FROM public.trips WHERE id = p_trip;
+  RETURN QUERY
+    SELECT a.id, a.user_id, coalesce(pc.game_name, pp.game_name, 'Traveler'), a.prompt, a.body, a.created_at,
+           (SELECT count(*)::int FROM public.answer_card_reactions r WHERE r.answer_id = a.id AND r.emoji = 'heart'),
+           (SELECT count(*)::int FROM public.answer_card_reactions r WHERE r.answer_id = a.id AND r.emoji = 'laugh'),
+           (SELECT r.emoji FROM public.answer_card_reactions r WHERE r.answer_id = a.id AND r.user_id = auth.uid()),
+           a.user_id = auth.uid(),
+           now() < s.closes_at AND s.settled_at IS NULL AND a.user_id <> auth.uid() AND t.play_mode <> 'solo'
+    FROM public.answer_card_answers a
+    JOIN public.trip_schedule s ON s.id = a.schedule_id
+    LEFT JOIN public.trip_player_cards pc ON pc.trip_id = a.trip_id AND pc.user_id = a.user_id
+    LEFT JOIN public.player_profiles pp ON pp.user_id = a.user_id
+    WHERE a.trip_id = p_trip AND a.day = p_day
+      AND (a.user_id = auth.uid() OR (t.play_mode <> 'solo' AND trip_private.is_trip_member(p_trip, a.user_id)))
+    ORDER BY a.user_id = auth.uid() DESC, a.created_at;
+END $$;
+
+
+--
 -- Name: answer_daily(uuid, integer); Type: FUNCTION; Schema: trip_private; Owner: -
 --
 
@@ -4508,22 +4701,26 @@ DECLARE
   v_season text;
   v_correct boolean;
   v_points int := 0;
+  v_choice int := p_choice;
 BEGIN
   SELECT * INTO s FROM public.trip_schedule WHERE id = p_item;
-  IF NOT FOUND OR s.kind NOT IN ('daily_discovery', 'daily_card') OR NOT trip_private.is_trip_member(s.trip_id, auth.uid()) THEN
+  IF NOT FOUND OR s.kind NOT IN ('daily_discovery', 'daily_card', 'learn_card', 'ws_quick') OR NOT trip_private.is_trip_member(s.trip_id, auth.uid())
+     OR (s.user_id IS NOT NULL AND s.user_id <> auth.uid()) THEN
     RAISE EXCEPTION 'That card isn''t in your trip';
   END IF;
+  IF s.kind = 'learn_card' AND s.variant = 'teach' THEN RAISE EXCEPTION 'Write your fact to finish this card'; END IF;
   IF now() < s.opens_at THEN RAISE EXCEPTION 'That card hasn''t opened yet'; END IF;
   IF s.closes_at IS NOT NULL AND now() >= s.closes_at THEN RAISE EXCEPTION 'That card has closed for the day'; END IF;
   IF EXISTS (SELECT 1 FROM public.daily_answers WHERE schedule_id = p_item AND user_id = auth.uid()) THEN
     RAISE EXCEPTION 'You''ve already played this one';
   END IF;
   SELECT * INTO c FROM public.content_items WHERE id = s.content_item_id;
-  IF cardinality(c.choices) > 0 AND (p_choice IS NULL OR p_choice < 0 OR p_choice >= cardinality(c.choices)) THEN
+  IF s.kind IN ('learn_card', 'ws_quick') THEN
+    v_choice := NULL;
+  ELSIF cardinality(c.choices) > 0 AND (p_choice IS NULL OR p_choice < 0 OR p_choice >= cardinality(c.choices)) THEN
     RAISE EXCEPTION 'Pick one of the answers';
   END IF;
-  v_correct := CASE WHEN c.answer IS NOT NULL THEN p_choice = c.answer END;
-
+  v_correct := CASE WHEN s.kind NOT IN ('learn_card', 'ws_quick') AND c.answer IS NOT NULL THEN v_choice = c.answer END;
   IF s.points IS NOT NULL THEN
     SELECT phase INTO v_phase FROM trip_private.trip_phase(s.trip_id, now());
     v_season := CASE v_phase WHEN 'preflight' THEN 'preflight' WHEN 'trip_season' THEN 'trip_season' END;
@@ -4534,10 +4731,12 @@ BEGIN
       END IF;
     END IF;
   END IF;
-
   INSERT INTO public.daily_answers (schedule_id, trip_id, user_id, choice, correct, points)
-  VALUES (p_item, s.trip_id, auth.uid(), p_choice, v_correct, v_points);
-  RETURN QUERY SELECT v_points, v_correct, c.answer;
+  VALUES (p_item, s.trip_id, auth.uid(), v_choice, v_correct, v_points)
+  ON CONFLICT (schedule_id, user_id) DO NOTHING;
+  -- The same tap from two devices at once: the first one counts, this one changes nothing.
+  IF NOT FOUND THEN RAISE EXCEPTION 'You''ve already played this one'; END IF;
+  RETURN QUERY SELECT v_points, v_correct, CASE WHEN s.kind IN ('learn_card', 'ws_quick') THEN NULL::int ELSE c.answer END;
 END
 $$;
 
@@ -5410,12 +5609,21 @@ CREATE FUNCTION trip_private.check_call_nights() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-DECLARE v_max int; v_count int;
+DECLARE t record; r jsonb; v_max int; v_count int; v_min int; v_pre int;
 BEGIN
-  SELECT (trip_private.room_rules(room)->>'maxCallNights')::int INTO v_max FROM public.trips WHERE id = NEW.trip_id FOR UPDATE;
+  SELECT room, preflight_days, preflight_skipped INTO t FROM public.trips WHERE id = NEW.trip_id FOR UPDATE;
+  r := trip_private.room_rules(t.room);
+  v_max := (r->>'maxCallNights')::int;
   SELECT count(*) INTO v_count FROM public.call_nights WHERE trip_id = NEW.trip_id AND id <> NEW.id;
   IF v_count >= coalesce(v_max, 0) THEN
     RAISE EXCEPTION 'Up to % call nights per trip', coalesce(v_max, 0) USING ERRCODE = '22023';
+  END IF;
+  -- A new call night needs at least 2 Pre-Flight days (Dec 2026 add-on); Skip counts as 0.
+  v_min := coalesce((r->>'callNightMinPreFlightDays')::int, 0);
+  v_pre := CASE WHEN t.preflight_skipped THEN 0 ELSE coalesce(t.preflight_days, 0) END;
+  IF v_pre < v_min THEN
+    RAISE EXCEPTION 'Call nights need at least % Pre-Flight days, so the crew can prepare Quest 1', v_min
+      USING ERRCODE = '22023';
   END IF;
   RETURN NEW;
 END $$;
@@ -5464,6 +5672,7 @@ CREATE FUNCTION trip_private.check_trip_rules() RETURNS trigger
     SET search_path TO ''
     AS $$
 DECLARE r jsonb := trip_private.room_rules(NEW.room); v_days int := NEW.end_date - NEW.start_date + 1;
+        v_pre_changed boolean; v_pre int; v_call_min int;
 BEGIN
   IF NEW.rules_version = 1 THEN RETURN NEW; END IF;
   IF v_days > (r#>>'{mainDays,max}')::int AND (r#>>'{mainDays,max}')::int = 14 THEN
@@ -5472,14 +5681,38 @@ BEGIN
   IF v_days < (r#>>'{mainDays,min}')::int OR v_days > (r#>>'{mainDays,max}')::int THEN
     RAISE EXCEPTION 'This room runs % to % days', r#>>'{mainDays,min}', r#>>'{mainDays,max}' USING ERRCODE = '22023';
   END IF;
-  IF NOT (r->'modes') ? NEW.play_mode THEN
+  -- Who's playing (Dec 2026 room table, Q39): checked on a new trip and when the mode or the room
+  -- changes, so a trip saved in a mode its room no longer offers keeps it through unrelated edits.
+  IF (TG_OP = 'INSERT' OR NEW.room IS DISTINCT FROM OLD.room OR NEW.play_mode IS DISTINCT FROM OLD.play_mode)
+     AND NOT (r->'modes') ? NEW.play_mode THEN
     RAISE EXCEPTION 'That way of playing isn''t available in this room' USING ERRCODE = '22023';
   END IF;
-  IF NEW.preflight_days > (r#>>'{preFlightDays,max}')::int THEN
-    RAISE EXCEPTION 'Pre-Flight can be up to % days', r#>>'{preFlightDays,max}' USING ERRCODE = '22023';
+  -- Pre-Flight length: checked on a new trip and when the length or room changes, so a trip saved
+  -- with 8–10 days under the old rule keeps its length through unrelated edits. 0 days = none / Skip.
+  v_pre_changed := TG_OP = 'INSERT' OR NEW.room IS DISTINCT FROM OLD.room
+                   OR NEW.preflight_days IS DISTINCT FROM OLD.preflight_days
+                   OR NEW.preflight_skipped IS DISTINCT FROM OLD.preflight_skipped;
+  IF v_pre_changed AND NEW.preflight_days > 0 THEN
+    IF (r#>>'{preFlightDays,max}')::int = 0 THEN
+      RAISE EXCEPTION 'This room has no Pre-Flight' USING ERRCODE = '22023';
+    END IF;
+    IF NEW.preflight_days < (r#>>'{preFlightDays,min}')::int OR NEW.preflight_days > (r#>>'{preFlightDays,max}')::int THEN
+      RAISE EXCEPTION 'Pre-Flight can be % to % days, or Skip', r#>>'{preFlightDays,min}', r#>>'{preFlightDays,max}'
+        USING ERRCODE = '22023';
+    END IF;
   END IF;
   IF NEW.preflight_skipped AND NOT (r#>>'{preFlightDays,skippable}')::boolean THEN
     RAISE EXCEPTION 'This room has no Pre-Flight to skip' USING ERRCODE = '22023';
+  END IF;
+  -- A call night still ahead needs the Pre-Flight it was planned for.
+  IF TG_OP = 'UPDATE' AND v_pre_changed THEN
+    v_pre := CASE WHEN NEW.preflight_skipped THEN 0 ELSE NEW.preflight_days END;
+    v_call_min := coalesce((r->>'callNightMinPreFlightDays')::int, 0);
+    IF v_pre < v_call_min
+       AND EXISTS (SELECT 1 FROM public.call_nights c WHERE c.trip_id = NEW.id AND c.starts_at > now()) THEN
+      RAISE EXCEPTION 'Call nights need at least % Pre-Flight days. Remove the call nights first, then shorten or skip Pre-Flight.', v_call_min
+        USING ERRCODE = '22023';
+    END IF;
   END IF;
   IF cardinality(NEW.focuses) > (r->>'maxFocuses')::int THEN
     RAISE EXCEPTION 'Pick up to % focuses', r->>'maxFocuses' USING ERRCODE = '22023';
@@ -5710,6 +5943,36 @@ END $$;
 
 
 --
+-- Name: confirm_crown_tie(uuid, text, uuid); Type: FUNCTION; Schema: trip_private; Owner: -
+--
+
+CREATE FUNCTION trip_private.confirm_crown_tie(p_trip uuid, p_season text, p_winner uuid) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE c public.crown_ties;
+BEGIN
+  IF NOT trip_private.is_captain(p_trip) THEN RAISE EXCEPTION 'Only the Captain taps the winner'; END IF;
+  SELECT * INTO c FROM public.crown_ties WHERE trip_id = p_trip AND season = p_season FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'There''s no tie to settle for this crown'; END IF;
+  IF c.winner_id IS NOT NULL THEN
+    IF c.winner_id = p_winner THEN RETURN; END IF;
+    RAISE EXCEPTION 'The winner has already been confirmed';
+  END IF;
+  IF p_winner IS NULL OR NOT (p_winner = ANY (c.contenders)) OR NOT trip_private.is_trip_member(p_trip, p_winner) THEN
+    RAISE EXCEPTION 'Pick one of the tied players';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.trips WHERE id = p_trip AND locked_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'This trip has locked, so its crowns can''t change';
+  END IF;
+  UPDATE public.crown_ties SET winner_id = p_winner, decided_by = auth.uid(), decided_at = now()
+  WHERE trip_id = p_trip AND season = p_season;
+  INSERT INTO public.trip_crowns (trip_id, season, user_id, points) VALUES (p_trip, p_season, p_winner, c.points)
+  ON CONFLICT DO NOTHING;
+END $$;
+
+
+--
 -- Name: confirm_departure(uuid); Type: FUNCTION; Schema: trip_private; Owner: -
 --
 
@@ -5768,6 +6031,16 @@ IF NOT trip_private.is_app_admin() THEN RAISE EXCEPTION 'Founder only'; END IF;
 RETURN QUERY SELECT f.kind, max(f.item_text), count(*) FILTER (WHERE f.vote=1)::int, count(*) FILTER (WHERE f.vote=-1)::int
   FROM public.content_feedback f GROUP BY f.kind, f.item_key ORDER BY count(*) DESC LIMIT 200;
 END $$;
+
+
+--
+-- Name: traveler_types(); Type: FUNCTION; Schema: trip_private; Owner: -
+--
+
+CREATE FUNCTION trip_private.traveler_types() RETURNS text[]
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$ SELECT ARRAY['foodie', 'explorer', 'culture', 'chill', 'photographer', 'night_owl', 'shopper'] $$;
 
 
 --
@@ -5848,6 +6121,8 @@ CREATE TABLE public.trips (
     crowning_call_link text,
     locked_at timestamp with time zone,
     setup_completed_at timestamp with time zone DEFAULT now(),
+    traveler_types text[] DEFAULT '{}'::text[] NOT NULL,
+    wrapup_by_room boolean DEFAULT true NOT NULL,
     CONSTRAINT trips_a2e_length_check CHECK (((NOT a2e_room) OR ((season_rule = 'a2c'::text) AND (end_date >= start_date) AND ((end_date - start_date) < 3650)))),
     CONSTRAINT trips_at_home_length_check CHECK (((at_home_length IS NULL) OR (at_home_length = ANY (ARRAY['weekend'::text, 'week'::text, 'two_weeks'::text])) OR (at_home_length ~ '^d([1-9]|1[0-2])$'::text))),
     CONSTRAINT trips_backup_call_link_check CHECK (((backup_call_link IS NULL) OR ((length(backup_call_link) <= 500) AND (backup_call_link ~* '^https://'::text)))),
@@ -5877,6 +6152,7 @@ CREATE TABLE public.trips (
     CONSTRAINT trips_rules_version_check CHECK ((rules_version = ANY (ARRAY[1, 2]))),
     CONSTRAINT trips_schedule_every_check CHECK (((schedule_every >= 1) AND (schedule_every <= 2))),
     CONSTRAINT trips_team_mode_check CHECK ((team_mode = ANY (ARRAY['assign'::text, 'pick'::text]))),
+    CONSTRAINT trips_traveler_types_check CHECK (((cardinality(traveler_types) <= 2) AND (traveler_types <@ trip_private.traveler_types()))),
     CONSTRAINT trips_vibe_check CHECK ((vibe = ANY (ARRAY['family'::text, 'chill'::text, 'party'::text])))
 );
 
@@ -5886,6 +6162,20 @@ CREATE TABLE public.trips (
 --
 
 COMMENT ON COLUMN public.trips.rules_version IS '1 = archived (pre-new-engine trip, read-only for players), 2 = current. See trip_private.archive_legacy_trips.';
+
+
+--
+-- Name: COLUMN trips.traveler_types; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.trips.traveler_types IS 'Solo trips and Window Seat crews: traveler types (R-351), up to 2. Empty for other crews.';
+
+
+--
+-- Name: COLUMN trips.wrapup_by_room; Type: COMMENT; Schema: public; Owner: -
+--
+
+COMMENT ON COLUMN public.trips.wrapup_by_room IS 'Wrap-up asks the room''s own questions (Dec 2026). False for trips made before, so their saved answers keep their questions.';
 
 
 --
@@ -5908,6 +6198,101 @@ $$;
 
 
 --
+-- Name: content_gen_begin(text, text, uuid, uuid); Type: FUNCTION; Schema: trip_private; Owner: -
+--
+
+CREATE FUNCTION trip_private.content_gen_begin(p_key text, p_kind text, p_trip uuid, p_user uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE r trip_private.content_gen_runs; v_new boolean;
+BEGIN
+  IF trip_private.gen_kind_rooms(p_kind) IS NULL THEN RAISE EXCEPTION 'The generator doesn''t write %', p_kind; END IF;
+  IF p_trip IS NOT NULL AND EXISTS (SELECT 1 FROM public.trips WHERE id = p_trip AND rules_version = 1) THEN
+    RETURN jsonb_build_object('state', 'fallback', 'reason', 'archived', 'added', 0);
+  END IF;
+  INSERT INTO trip_private.content_gen_runs (key, kind, trip_id, requested_by)
+  VALUES (p_key, p_kind, p_trip, p_user)
+  ON CONFLICT (key) DO NOTHING
+  RETURNING true INTO v_new;
+  IF v_new THEN RETURN jsonb_build_object('state', 'claimed'); END IF;
+  SELECT * INTO r FROM trip_private.content_gen_runs WHERE key = p_key;
+  RETURN jsonb_build_object('state', r.status, 'reason', r.reason, 'added', r.added, 'duplicates', r.duplicates, 'rejected', r.rejected);
+END $$;
+
+
+--
+-- Name: content_gen_end(text, text, text, uuid, integer); Type: FUNCTION; Schema: trip_private; Owner: -
+--
+
+CREATE FUNCTION trip_private.content_gen_end(p_key text, p_status text, p_reason text, p_usage uuid, p_rejected integer) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  UPDATE trip_private.content_gen_runs
+  SET status = p_status, reason = p_reason, usage_id = coalesce(p_usage, usage_id),
+      rejected = rejected + greatest(coalesce(p_rejected, 0), 0), finished_at = now()
+  WHERE key = p_key AND status = 'running';
+END $$;
+
+
+--
+-- Name: content_gen_needs(uuid); Type: FUNCTION; Schema: trip_private; Owner: -
+--
+
+CREATE FUNCTION trip_private.content_gen_needs(p_trip uuid) RETURNS jsonb
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE t public.trips; v_home boolean; v_phase text; v_day int; v_needs jsonb; v_recent jsonb;
+BEGIN
+  SELECT * INTO t FROM public.trips WHERE id = p_trip;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  v_home := coalesce((trip_private.room_rules(t.room)->>'atHome')::boolean, false);
+  SELECT p.phase, p.day_index INTO v_phase, v_day FROM trip_private.trip_phase(p_trip, now()) p;
+  SELECT coalesce(jsonb_agg(jsonb_build_object('kind', g.kind, 'left', g.left_n, 'unfilled', g.unfilled, 'pending', g.pending)
+                            ORDER BY g.unfilled DESC, g.left_n, g.kind), '[]'::jsonb)
+  INTO v_needs
+  FROM (
+    SELECT k.kind,
+      (SELECT count(*) FROM public.content_items c
+        WHERE c.kind = k.kind AND trip_private.content_fits(c, t)
+          AND NOT EXISTS (SELECT 1 FROM public.trip_schedule x WHERE x.trip_id = p_trip AND x.content_item_id = c.id)) AS left_n,
+      (SELECT count(*) FROM public.trip_schedule x
+        WHERE x.trip_id = p_trip AND x.content_item_id IS NULL AND (x.closes_at IS NULL OR x.closes_at > now())
+          AND x.kind NOT IN ('phase', 'call_night', 'crowning') AND k.kind = ANY (trip_private.content_kinds(x.kind, x.variant))) AS unfilled,
+      (SELECT count(*) FROM public.content_items c
+        WHERE c.kind = k.kind AND c.source = 'ai' AND NOT c.active AND NOT c.reviewed
+          AND trip_private.content_fits(jsonb_populate_record(c, '{"active": true}'::jsonb), t)) AS pending
+    FROM (SELECT DISTINCT ck AS kind
+          FROM public.trip_schedule s, unnest(trip_private.content_kinds(s.kind, s.variant)) ck
+          WHERE s.trip_id = p_trip AND s.kind NOT IN ('phase', 'call_night', 'crowning')
+            AND (s.closes_at IS NULL OR s.closes_at > now())
+            AND t.room = ANY (trip_private.gen_kind_rooms(ck))) k
+  ) g;
+  -- Identical prompts dealt to multiple players are listed once, newest first.
+  SELECT coalesce(jsonb_agg(jsonb_build_object('kind', x.kind, 'text', x.text, 'layer', x.layer,
+                                               'task_type', x.task_type, 'opens', x.opens)
+                            ORDER BY x.opens DESC, x.kind, x.text), '[]'::jsonb)
+  INTO v_recent
+  FROM (
+    SELECT c.kind, left(coalesce(s.tailored_text, c.body), 220) AS text, c.layer, c.task_type,
+           max(s.opens_at) AS opens
+    FROM public.trip_schedule s JOIN public.content_items c ON c.id = s.content_item_id
+    WHERE s.trip_id = p_trip
+    GROUP BY c.kind, text, c.layer, c.task_type
+  ) x;
+  RETURN jsonb_build_object(
+    'room', t.room, 'at_home', v_home, 'play_mode', t.play_mode, 'phase', v_phase, 'day', v_day,
+    'destination', t.destination, 'cultures', to_jsonb(coalesce(t.cultures, '{}')), 'focuses', to_jsonb(coalesce(t.focuses, '{}')),
+    'traveler_types', to_jsonb(coalesce(t.traveler_types, '{}')), 'vibe', t.vibe, 'has_minors', t.has_minors,
+    'group_size', (SELECT count(*) FROM public.trip_members m WHERE m.trip_id = p_trip AND m.status = 'approved'),
+    'archived', t.rules_version = 1, 'sandbox', coalesce(t.is_sandbox, false), 'needs', v_needs, 'recent', v_recent);
+END $$;
+
+
+--
 -- Name: content_kinds(text, text); Type: FUNCTION; Schema: trip_private; Owner: -
 --
 
@@ -5919,6 +6304,7 @@ CREATE FUNCTION trip_private.content_kinds(p_kind text, p_variant text) RETURNS 
     WHEN 'surprise_drop' THEN ARRAY['drop_' || p_variant]
     WHEN 'trip_quest' THEN ARRAY['trip_quest', 'ws_quest', 'sealed_quest']
     WHEN 'ws_quest' THEN ARRAY['ws_quest', 'trip_quest']
+    WHEN 'learn_card' THEN CASE WHEN p_variant = 'teach' THEN ARRAY['teach_prompt'] ELSE ARRAY['daily_discovery'] END
     ELSE ARRAY[p_kind] END
 $$;
 
@@ -6227,6 +6613,13 @@ DECLARE
   v_crowning timestamptz;
   v_vibe text := coalesce(s->>'vibe', 'chill');
   v_minors boolean := coalesce((s->>'hasMinors')::boolean, false);
+  -- "What kind of traveler?" (R-351): solo players, and a Window Seat crew's Captain for the trip
+  -- (Dec 2026 add-on); up to 2. Other crews don't have one.
+  v_types text[] := CASE WHEN coalesce(s->>'playMode', 'crew') = 'solo'
+                           OR (s->>'room' = 'window_seat' AND coalesce(s->>'playMode', 'crew') = 'crew')
+                         THEN coalesce(ARRAY(SELECT DISTINCT jsonb_array_elements_text(
+                                CASE WHEN jsonb_typeof(s->'travelerTypes') = 'array' THEN s->'travelerTypes' ELSE '[]' END)), '{}')
+                         ELSE '{}' END;
   v_id uuid;
   v_season record;
   v_zone text;
@@ -6257,6 +6650,9 @@ BEGIN
   END IF;
   IF v_vibe NOT IN ('family', 'chill', 'party') THEN RAISE EXCEPTION 'Choose a vibe'; END IF;
   IF v_minors AND v_vibe = 'party' THEN RAISE EXCEPTION 'Trips with players under 18 can''t use the party vibe'; END IF;
+  IF cardinality(v_types) > 2 OR NOT v_types <@ trip_private.traveler_types() THEN
+    RAISE EXCEPTION 'Pick up to 2 traveler types';
+  END IF;
   IF (r->>'pointsEnabled')::boolean AND v_crowning IS NULL THEN
     RAISE EXCEPTION 'Pick the % (date and time)', lower(r->>'crowningLabel');
   END IF;
@@ -6265,7 +6661,7 @@ BEGIN
     name, destination, start_date, end_date, home_timezone, trip_timezone, join_code,
     room, play_mode, preflight_days, preflight_skipped, cultures, focuses,
     passport_country, passport_state, passport_city, dest_lat, dest_lng, dest_place_id,
-    vibe, has_minors, crowning_at, crowning_place, crowning_call_link, max_squad,
+    vibe, traveler_types, has_minors, crowning_at, crowning_place, crowning_call_link, max_squad,
     join_code_enabled, setup_completed_at,
     -- read by the screens that predate the engine (replaced in M2-09 / M3)
     kind, play_arrangement, season_rule)
@@ -6276,7 +6672,7 @@ BEGIN
     coalesce(ARRAY(SELECT jsonb_array_elements_text(s->'focuses')), '{}'),
     nullif(upper(btrim(s->>'country')), ''), nullif(btrim(s->>'state'), ''), nullif(btrim(s->>'city'), ''),
     (s->>'lat')::double precision, (s->>'lng')::double precision, nullif(btrim(s->>'placeId'), ''),
-    v_vibe, v_minors, v_crowning, nullif(btrim(s->>'crowningPlace'), ''), nullif(btrim(s->>'crowningCallLink'), ''),
+    v_vibe, v_types, v_minors, v_crowning, nullif(btrim(s->>'crowningPlace'), ''), nullif(btrim(s->>'crowningCallLink'), ''),
     greatest(2, (r->>'maxCrew')::int), v_mode = 'crew', NULL,
     CASE WHEN (r->>'atHome')::boolean THEN 'at_home' ELSE 'trip' END,
     CASE v_mode WHEN 'crew' THEN 'online' ELSE v_mode END, 'a2c')
@@ -6380,7 +6776,7 @@ BEGIN
     SELECT p.id, p.user_id, p.schedule_id, s.kind,
            trip_private.tailor_text(c.title, t)
              || CASE WHEN s.kind = 'surprise_drop' AND cardinality(c.items) > p.part AND s.variant IN ('bingo', 'scavenger')
-                     THEN ' · ' || c.items[p.part + 1] ELSE '' END,
+                     THEN ' · ' || trip_private.tailor_text(c.items[p.part + 1], t) ELSE '' END,
            CASE WHEN trip_private.proof_photo_ok(p.id, auth.uid()) THEN p.photo_path END,
            p.body, p.ai_status, p.expires_at, p.created_at
     FROM public.proofs p
@@ -6472,10 +6868,12 @@ CREATE FUNCTION trip_private.crown_season(p_trip uuid, p_season text, p_how text
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-DECLARE t public.trips; v_goal int;
+DECLARE t public.trips; v_goal int; v_top int; v_tied uuid[];
 BEGIN
   SELECT * INTO t FROM public.trips WHERE id = p_trip FOR UPDATE;
   IF EXISTS (SELECT 1 FROM public.trip_crownings WHERE trip_id = p_trip AND season = p_season) THEN RETURN; END IF;
+  -- The last Pre-Flight day's Answer card bonus counts toward Early Bird.
+  IF p_season = 'preflight' THEN PERFORM trip_private.settle_answer_cards(p_trip); END IF;
   INSERT INTO public.trip_crownings (trip_id, season, how)
   VALUES (p_trip, p_season, CASE WHEN t.play_mode = 'solo' THEN 'solo_goal' ELSE p_how END);
   IF NOT coalesce((trip_private.room_rules(t.room)->>'pointsEnabled')::boolean, false) OR t.play_mode = 'offline' OR t.is_sandbox
@@ -6485,12 +6883,21 @@ BEGIN
   IF t.play_mode = 'solo' THEN
     v_goal := trip_private.solo_goal(p_trip, p_season);
     INSERT INTO public.trip_crowns (trip_id, season, user_id, points, solo_goal)
-    SELECT p_trip, p_season, s.user_id, s.points, v_goal FROM trip_private.standings(p_trip, p_season) s
+    SELECT p_trip, p_season, s.user_id, s.points, v_goal FROM trip_private.ranked_standings(p_trip, p_season, false) s
     WHERE v_goal > 0 AND s.points >= v_goal;
   ELSE
-    INSERT INTO public.trip_crowns (trip_id, season, user_id, points)
-    SELECT p_trip, p_season, s.user_id, s.points FROM trip_private.standings(p_trip, p_season) s
-    WHERE s.rank = 1 AND s.points > 0;
+    SELECT max(s.points) INTO v_top FROM trip_private.ranked_standings(p_trip, p_season, false) s;
+    IF coalesce(v_top, 0) <= 0 THEN RETURN; END IF;
+    SELECT array_agg(s.user_id ORDER BY s.user_id) INTO v_tied
+    FROM trip_private.ranked_standings(p_trip, p_season, false) s WHERE s.points = v_top;
+    IF cardinality(v_tied) > 1 THEN
+      -- Rock, paper, scissors at the game night; the Captain taps the winner (confirm_crown_tie).
+      INSERT INTO public.crown_ties (trip_id, season, contenders, points) VALUES (p_trip, p_season, v_tied, v_top)
+      ON CONFLICT (trip_id, season) DO NOTHING;
+      RETURN;
+    END IF;
+    INSERT INTO public.trip_crowns (trip_id, season, user_id, points) VALUES (p_trip, p_season, v_tied[1], v_top)
+    ON CONFLICT DO NOTHING;
   END IF;
 END
 $$;
@@ -7126,6 +7533,10 @@ DECLARE
   v_drops int;
   v_types text[];
   v_last_night timestamptz;
+  v_used jsonb;
+  v_prev text;
+  v_game text;
+  v_open timestamptz;
 BEGIN
   SELECT * INTO t FROM public.trips WHERE id = p_trip;
   IF NOT FOUND THEN RETURN; END IF;
@@ -7155,13 +7566,30 @@ BEGIN
   SELECT coalesce(array_agg(m.user_id ORDER BY m.user_id), '{}') INTO v_players
   FROM public.trip_members m WHERE m.trip_id = p_trip AND m.status = 'approved';
 
-  -- Pre-Flight: Daily Discovery (Home) and Daily Card (Play) every day; question days every other
-  -- day from day 1 (Q22). Sealed quests 3 days before each call night (R-321); one Showcase each.
+  -- Pre-Flight: a Learn card (Home) and Daily Card (Play) every day; a Daily Discovery quiz every
+  -- other day from day 1 (Q22). Sealed quests 3 days before each call night (R-321); one Showcase each.
   IF pre.ends_at > pre.starts_at THEN
     v_i := 0;
     FOR v_d IN SELECT generate_series((pre.starts_at AT TIME ZONE pre.tz)::date, (pre.ends_at AT TIME ZONE pre.tz)::date - 1, interval '1 day')::date LOOP
-      RETURN QUERY SELECT 'daily_discovery'::text, v_d::text, NULL::uuid, v_d, v_d::timestamp AT TIME ZONE pre.tz,
-        (v_d + 1)::timestamp AT TIME ZONE pre.tz, NULL::uuid, CASE WHEN v_i % 2 = 0 THEN 'question' ELSE 'fact' END, NULL::int;
+      -- Question days keep their Daily Discovery quiz. Every day also has a Learn card (Dec 2026
+      -- add-on), which replaces the fact-only Discovery those other days had.
+      IF v_i % 2 = 0 THEN
+        RETURN QUERY SELECT 'daily_discovery'::text, v_d::text, NULL::uuid, v_d, v_d::timestamp AT TIME ZONE pre.tz,
+          (v_d + 1)::timestamp AT TIME ZONE pre.tz, NULL::uuid, 'question'::text, NULL::int;
+      END IF;
+      -- Show your culture flips it to "teach it" (Dec 2026 add-on, Phase 3): the player adds the fact.
+      -- A Learn card that has opened keeps what it was.
+      RETURN QUERY SELECT 'learn_card'::text, v_d::text, NULL::uuid, v_d, v_d::timestamp AT TIME ZONE pre.tz,
+        (v_d + 1)::timestamp AT TIME ZONE pre.tz, NULL::uuid,
+        coalesce((SELECT s.variant FROM public.trip_schedule s WHERE s.trip_id = p_trip AND s.kind = 'learn_card'
+                    AND s.slot = v_d::text AND s.user_id IS NULL AND s.opens_at <= now()),
+                 CASE WHEN t.room = 'show_culture' AND t.play_mode <> 'offline' THEN 'teach' ELSE 'fact' END), NULL::int;
+      -- Answer card (Dec 2026 add-on, Phase 2): one per player per day, their own prompt.
+      IF t.play_mode <> 'offline' THEN
+        RETURN QUERY SELECT 'answer_card'::text, v_d::text, p.uid, v_d, v_d::timestamp AT TIME ZONE pre.tz,
+          (v_d + 1)::timestamp AT TIME ZONE pre.tz, NULL::uuid, v_d::text, NULL::int
+          FROM unnest(v_players) p(uid);
+      END IF;
       RETURN QUERY SELECT 'daily_card'::text, v_d::text, NULL::uuid, v_d, v_d::timestamp AT TIME ZONE pre.tz,
         (v_d + 1)::timestamp AT TIME ZONE pre.tz, NULL::uuid, NULL::text, NULL::int;
       v_i := v_i + 1;
@@ -7172,6 +7600,15 @@ BEGIN
                greatest(c.starts_at - interval '3 days', pre.starts_at), c.starts_at + interval '3 hours', c.id, NULL::text, NULL::int
         FROM public.call_nights c CROSS JOIN unnest(v_players) p(uid)
         WHERE c.trip_id = p_trip AND c.starts_at >= pre.starts_at AND c.starts_at < pre.ends_at;
+      -- No call night in Pre-Flight (Dec 2026 add-on, Phase 2): Quest 1 is still dealt, opens with
+      -- Pre-Flight and is presented at the crowning / finale night (solo players finish it with a proof).
+      IF NOT EXISTS (SELECT 1 FROM public.call_nights c
+                     WHERE c.trip_id = p_trip AND c.starts_at >= pre.starts_at AND c.starts_at < pre.ends_at) THEN
+        RETURN QUERY
+          SELECT 'sealed_quest'::text, 'finale'::text, p.uid, (pre.starts_at AT TIME ZONE pre.tz)::date, pre.starts_at,
+                 greatest(coalesce(t.crowning_at + interval '4 hours', ssn.ends_at), pre.ends_at), NULL::uuid, NULL::text, NULL::int
+          FROM unnest(v_players) p(uid);
+      END IF;
       SELECT max(c.starts_at) + interval '3 hours' INTO v_last_night FROM public.call_nights c WHERE c.trip_id = p_trip;
       RETURN QUERY
         SELECT 'showcase'::text, ''::text, p.uid, (pre.starts_at AT TIME ZONE pre.tz)::date, pre.starts_at,
@@ -7203,24 +7640,43 @@ BEGIN
       NULL::uuid, CASE WHEN v_i % 2 = 1 THEN 'question' ELSE 'fact' END, NULL::int;
   END LOOP;
 
-  IF v_home THEN RETURN; END IF;
-
-  -- Surprise Drops (R-342, Q27): about one every 2–3 days (4-day trip ≈ 2, 10-day ≈ 4–5) on
-  -- stored random days after arrival day, opening at a random time 9–11 AM trip time for 24h.
-  -- The four games take turns so two drops in a row are different.
+  -- Surprise Drops in every Trip Season room (R-342, Q27; Dec 2026 add-on, Phase 3): about one every
+  -- 2–3 days (4-day trip ≈ 2, 10-day ≈ 4–5) on stored random days after the first day, opening at a
+  -- random time 9–11 AM local time for 24h. Bingo and the Scavenger Hunt come first, so two drops
+  -- are one of each; travel rooms then add Speed and Photo; at home it's Bingo and the Hunt only.
+  -- Two drops in a row are different. A drop that has opened keeps its game when the plan changes.
   v_drops := least(greatest(cardinality(v_days) - 1, 0), round((t.end_date - t.start_date + 1) * 0.45)::int);
-  SELECT array_agg(g ORDER BY trip_private.schedule_hash(v_seed || g)) INTO v_types
-  FROM unnest(ARRAY['bingo', 'scavenger', 'speed', 'photo']) g;
-  RETURN QUERY
-    WITH picked AS (
-      SELECT d, row_number() OVER (ORDER BY d) AS n
-      FROM (SELECT d FROM unnest(v_days[2:]) d ORDER BY trip_private.schedule_hash(v_seed || d::text) LIMIT v_drops) x
-    )
-    SELECT 'surprise_drop'::text, d::text, NULL::uuid, d,
-           (d + time '09:00' + make_interval(mins => (trip_private.schedule_hash(v_seed || 'open' || d::text) % 121)::int)) AT TIME ZONE ssn.tz,
-           (d + time '09:00' + make_interval(mins => (trip_private.schedule_hash(v_seed || 'open' || d::text) % 121)::int)) AT TIME ZONE ssn.tz + interval '24 hours',
-           NULL::uuid, v_types[((n - 1) % 4) + 1], NULL::int
-    FROM picked;
+  SELECT array_agg(x.g ORDER BY x.grp, trip_private.schedule_hash(v_seed || x.g)) INTO v_types
+  FROM (VALUES ('bingo', 1), ('scavenger', 1), ('speed', 2), ('photo', 2)) x(g, grp)
+  WHERE x.grp = 1 OR NOT v_home;
+  v_used := '{}'::jsonb;
+  v_prev := NULL;
+  FOR v_d IN
+    SELECT x.d FROM (SELECT d FROM unnest(v_days[2:]) d ORDER BY trip_private.schedule_hash(v_seed || d::text) LIMIT v_drops) x
+    ORDER BY x.d
+  LOOP
+    v_open := (v_d + time '09:00' + make_interval(mins => (trip_private.schedule_hash(v_seed || 'open' || v_d::text) % 121)::int)) AT TIME ZONE ssn.tz;
+    SELECT s.variant INTO v_game FROM public.trip_schedule s
+    WHERE s.trip_id = p_trip AND s.kind = 'surprise_drop' AND s.slot = v_d::text AND s.user_id IS NULL AND s.opens_at <= now();
+    IF v_game IS NULL THEN
+      SELECT u.g INTO v_game FROM unnest(v_types) WITH ORDINALITY u(g, o)
+      ORDER BY coalesce((v_used->>u.g)::int, 0), u.g IS NOT DISTINCT FROM v_prev, u.o
+      LIMIT 1;
+    END IF;
+    v_used := jsonb_set(v_used, ARRAY[v_game], to_jsonb(coalesce((v_used->>v_game)::int, 0) + 1));
+    v_prev := v_game;
+    RETURN QUERY SELECT 'surprise_drop'::text, v_d::text, NULL::uuid, v_d, v_open, v_open + interval '24 hours',
+      NULL::uuid, v_game, NULL::int;
+  END LOOP;
+
+  -- At-home crews (Explore a Culture, Show your culture) also get Quest 2 for the finale night
+  -- (Dec 2026 add-on, Phase 2): it can be cooked, made or performed at home.
+  IF v_home AND t.play_mode = 'crew' AND t.room IN ('explore_culture', 'show_culture') THEN
+    RETURN QUERY SELECT 'trip_quest'::text, ''::text, p.uid, v_days[1], ssn.starts_at,
+      greatest(coalesce(t.crowning_at + interval '4 hours', ssn.ends_at), ssn.ends_at), NULL::uuid, NULL::text, 10
+      FROM unnest(v_players) p(uid);
+  END IF;
+  IF v_home THEN RETURN; END IF;
 
   -- Trip quest per player when Trip Season opens, presented at the crowning night (R-344, Q25).
   IF t.room = 'trip' THEN
@@ -7229,12 +7685,17 @@ BEGIN
       FROM unnest(v_players) p(uid);
   END IF;
 
-  -- Window Seat: a quest every day (5 pts) and an evening journal prompt (2 pts), per player (R-351).
+  -- Window Seat: a main card every day (5 pts; photo, note and a 1–5 rating) and an evening journal
+  -- prompt (2 pts), per player (R-351); since Dec 2026 also 2 quick cards each morning (a tap, no points).
   IF t.room = 'window_seat' THEN
     RETURN QUERY
       SELECT 'ws_quest'::text, d::text, p.uid, d, greatest((d + time '08:00') AT TIME ZONE ssn.tz, ssn.starts_at),
              (d + 1)::timestamp AT TIME ZONE ssn.tz, NULL::uuid, NULL::text, 5
       FROM unnest(v_days) d CROSS JOIN unnest(v_players) p(uid);
+    RETURN QUERY
+      SELECT 'ws_quick'::text, d::text || '#' || n, p.uid, d, greatest((d + time '08:00') AT TIME ZONE ssn.tz, ssn.starts_at),
+             (d + 1)::timestamp AT TIME ZONE ssn.tz, NULL::uuid, NULL::text, NULL::int
+      FROM unnest(v_days) d CROSS JOIN unnest(v_players) p(uid) CROSS JOIN generate_series(1, 2) n;
     RETURN QUERY
       SELECT 'journal_prompt'::text, d::text, p.uid, d, greatest((d + time '17:00') AT TIME ZONE ssn.tz, ssn.starts_at),
              (d + 1 + time '12:00') AT TIME ZONE ssn.tz, NULL::uuid, NULL::text, 2
@@ -7719,13 +8180,15 @@ BEGIN
     ORDER BY x.opens_at, x.kind, x.slot, x.user_id
   LOOP
     v_item := trip_private.pick_content(p_trip, s.kind, s.variant,
-                                        p_trip::text || s.kind || s.slot || coalesce(s.user_id::text, ''));
+                                        p_trip::text || s.kind || s.slot || coalesce(s.user_id::text, ''), s.user_id);
     CONTINUE WHEN v_item IS NULL;
     SELECT * INTO c FROM public.content_items WHERE id = v_item;
     UPDATE public.trip_schedule
     SET content_item_id = v_item,
         tailored_text = trip_private.tailor_text(c.body, t),
         points = CASE
+          WHEN s.kind = 'learn_card' THEN 1
+          WHEN s.kind = 'answer_card' THEN 1
           WHEN s.kind = 'daily_discovery' AND s.variant = 'fact' THEN NULL
           WHEN s.kind IN ('daily_discovery', 'daily_card') THEN CASE WHEN c.answer IS NOT NULL THEN 2 ELSE 1 END
           WHEN s.kind = 'sealed_quest' THEN CASE coalesce(c.difficulty, 'medium') WHEN 'easy' THEN 5 WHEN 'hard' THEN 15 ELSE 10 END
@@ -8131,6 +8594,29 @@ END $$;
 
 
 --
+-- Name: gen_kind_rooms(text); Type: FUNCTION; Schema: trip_private; Owner: -
+--
+
+CREATE FUNCTION trip_private.gen_kind_rooms(p_kind text) RETURNS text[]
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $$
+  SELECT CASE p_kind
+    WHEN 'daily_discovery' THEN ARRAY['trip', 'window_seat', 'explore_culture', 'show_culture']
+    WHEN 'answer_card' THEN ARRAY['trip', 'window_seat', 'explore_culture', 'show_culture']
+    WHEN 'sealed_quest' THEN ARRAY['trip', 'window_seat', 'explore_culture', 'show_culture']
+    WHEN 'drop_bingo' THEN ARRAY['trip', 'window_seat', 'explore_culture', 'show_culture']
+    WHEN 'drop_scavenger' THEN ARRAY['trip', 'window_seat', 'explore_culture', 'show_culture']
+    WHEN 'trip_quest' THEN ARRAY['trip', 'explore_culture', 'show_culture']
+    WHEN 'home_mission' THEN ARRAY['explore_culture', 'show_culture']
+    WHEN 'airport_mission' THEN ARRAY['trip', 'window_seat']
+    WHEN 'ws_quest' THEN ARRAY['window_seat']
+    WHEN 'ws_quick' THEN ARRAY['window_seat']
+  END
+$$;
+
+
+--
 -- Name: guard_archived_trip(); Type: FUNCTION; Schema: trip_private; Owner: -
 --
 
@@ -8292,6 +8778,11 @@ CREATE FUNCTION trip_private.guide_items(p_trip uuid, p_public boolean) RETURNS 
   FROM public.journal_entries j JOIN names n ON n.user_id = j.user_id
   WHERE j.trip_id = p_trip
   UNION ALL
+  SELECT r.day, 'rating', CASE WHEN p_public THEN NULL ELSE r.user_id END,
+         CASE WHEN NOT p_public OR n.show_name THEN n.name END, NULL, r.rating::text, NULL::text
+  FROM public.ws_day_ratings r JOIN names n ON n.user_id = r.user_id
+  WHERE r.trip_id = p_trip
+  UNION ALL
   SELECT s.day, 'photo', CASE WHEN p_public THEN NULL ELSE p.user_id END,
          CASE WHEN NOT p_public OR n.show_name THEN n.name END, NULL, p.body, p.photo_path
   FROM public.proofs p
@@ -8329,6 +8820,35 @@ CREATE FUNCTION trip_private.has_teen_member(p_trip uuid) RETURNS boolean
     SET search_path TO 'public'
     AS $$
  SELECT EXISTS (SELECT 1 FROM public.trip_members m WHERE m.trip_id=p_trip AND m.status IN ('approved','pending') AND trip_private.age_of(m.user_id) BETWEEN 0 AND 17 AND NOT EXISTS (SELECT 1 FROM public.sandbox_bots b WHERE b.user_id=m.user_id)) $$;
+
+
+--
+-- Name: heart_culture_postcard(text, boolean); Type: FUNCTION; Schema: trip_private; Owner: -
+--
+
+CREATE FUNCTION trip_private.heart_culture_postcard(p_token text, p_heart boolean) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE v_user uuid := auth.uid(); v_trip uuid;
+BEGIN
+  IF v_user IS NULL THEN RAISE EXCEPTION 'Sign in first'; END IF;
+  SELECT g.trip_id INTO v_trip
+  FROM public.trip_guides g JOIN public.trips t ON t.id = g.trip_id
+  WHERE g.token = p_token AND g.published_at IS NOT NULL
+    AND t.rules_version = 2 AND t.room = 'show_culture'
+  FOR SHARE OF g, t;
+  IF NOT FOUND THEN RAISE EXCEPTION 'This postcard is not shared right now'; END IF;
+
+  IF p_heart THEN
+    INSERT INTO trip_private.culture_postcard_hearts (trip_id, user_id)
+    VALUES (v_trip, v_user) ON CONFLICT DO NOTHING;
+    RETURN true;
+  END IF;
+  DELETE FROM trip_private.culture_postcard_hearts WHERE trip_id = v_trip AND user_id = v_user;
+  RETURN false;
+END
+$$;
 
 
 --
@@ -8827,14 +9347,15 @@ BEGIN
     ON CONFLICT (user_id) DO UPDATE SET best_points=greatest(public.junkie_ranks.best_points, excluded.best_points), updated_at=now()
     RETURNING best_points INTO v_best;
   PERFORM trip_private.sync_passport(p_user);
-  SELECT count(*) INTO v_intl FROM public.passport_stamps s JOIN public.trips t ON t.id=s.trip_id AND t.kind='trip' AND NOT t.is_sandbox AND t.unlocked_at IS NOT NULL AND (t.ended_at IS NOT NULL OR current_date > t.end_date) AND (SELECT count(*) FROM public.trip_members x WHERE x.trip_id=t.id AND x.status='approved') >= 3 WHERE s.user_id=p_user AND s.kind='international';
+  -- Passport Junkie = 10 countries (R-703), the same count the passport level uses (passport_progress).
+  SELECT coalesce((SELECT pp.countries FROM public.passport_progress pp WHERE pp.user_id = p_user), 0) INTO v_intl;
   RETURN QUERY SELECT
     CASE WHEN v_best>=3000 THEN 'World Class 👑' WHEN v_best>=1500 THEN 'Jet Setter' WHEN v_best>=750 THEN 'First Class' WHEN v_best>=250 THEN 'Frequent Flyer' ELSE 'Carry-On' END,
     v_pts,
     CASE WHEN v_best>=3000 THEN NULL WHEN v_best>=1500 THEN 'World Class 👑' WHEN v_best>=750 THEN 'Jet Setter' WHEN v_best>=250 THEN 'First Class' ELSE 'Frequent Flyer' END,
     CASE WHEN v_best>=3000 THEN NULL WHEN v_best>=1500 THEN 3000 WHEN v_best>=750 THEN 1500 WHEN v_best>=250 THEN 750 ELSE 250 END,
     CASE WHEN v_best>=3000 THEN 3000 WHEN v_best>=1500 THEN 1500 WHEN v_best>=750 THEN 750 WHEN v_best>=250 THEN 250 ELSE 0 END,
-    v_intl >= 5;
+    v_intl >= 10;
 END $$;
 
 
@@ -9170,6 +9691,15 @@ BEGIN
     INSERT INTO public.trip_members (trip_id, user_id, role, status, approved_at) VALUES (v_trip, b.user_id, 'player', 'approved', now());
     PERFORM trip_private.lab_card(v_trip, b.user_id, b.name, k);
   END LOOP;
+  -- Travel rooms get the sample itinerary, set in Lisbon and Porto like the sandbox itself, so the
+  -- Trip tab isn't empty (founder review).
+  IF NOT (r->>'atHome')::boolean THEN
+    PERFORM trip_private.lab_itinerary(v_trip);
+    UPDATE public.trip_itineraries
+    SET days = replace(replace(replace(replace(days::text, 'Bangkok', 'Lisbon'), 'Phuket', 'Porto'),
+                               '"BKK"', '"LIS"'), '"HKT"', '"OPO"')::jsonb
+    WHERE trip_id = v_trip;
+  END IF;
   UPDATE public.trips SET setup_completed_at = now() WHERE id = v_trip;  -- plans the schedule
   RETURN v_trip;
 END
@@ -9350,6 +9880,7 @@ CREATE FUNCTION trip_private.lab_jump(p_trip uuid, p_phase text) RETURNS text
     SET search_path TO ''
     AS $$
 DECLARE t public.trips; v_days int; v_today date; v_start date; v_zone text; v_phase text; v_home boolean;
+        v_shift int;
 BEGIN
   PERFORM trip_private.lab_guard(p_trip);
   SELECT * INTO t FROM public.trips WHERE id = p_trip FOR UPDATE;
@@ -9367,6 +9898,7 @@ BEGIN
   IF v_start IS NULL THEN RAISE EXCEPTION 'Pick preflight, takeoff, trip_season, baggage_claim or locked'; END IF;
   IF p_phase = 'preflight' AND t.preflight_days = 0 THEN RAISE EXCEPTION 'This room has no Pre-Flight'; END IF;
   v_zone := coalesce(t.trip_timezone, t.home_timezone);
+  v_shift := v_start - t.start_date;
   UPDATE public.trips
   SET start_date = v_start, end_date = v_start + v_days, locked_at = NULL, photos_purged_at = NULL,
       arrived_at = CASE WHEN p_phase IN ('preflight', 'takeoff') THEN NULL ELSE now() - interval '1 day' END,
@@ -9374,12 +9906,50 @@ BEGIN
       crowning_at = CASE WHEN crowning_at IS NULL THEN NULL
                          ELSE ((v_start + v_days) + time '20:00') AT TIME ZONE v_zone END
   WHERE id = p_trip;
+  -- The itinerary and day tags move with the dates, so they don't fall outside the trip.
+  PERFORM trip_private.lab_move_itinerary(p_trip, v_shift);
   IF p_phase = 'locked' THEN
     DELETE FROM public.trip_postcards WHERE trip_id = p_trip;   -- a fresh lock each time
     PERFORM trip_private.lock_trip(p_trip, true);
   END IF;
   SELECT phase INTO v_phase FROM trip_private.trip_phase(p_trip, now());
   RETURN CASE WHEN p_phase = 'locked' THEN 'locked' ELSE v_phase END;
+END
+$$;
+
+
+--
+-- Name: lab_move_itinerary(uuid, integer); Type: FUNCTION; Schema: trip_private; Owner: -
+--
+
+CREATE FUNCTION trip_private.lab_move_itinerary(p_trip uuid, p_days integer) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE v_tags jsonb;
+BEGIN
+  IF p_days = 0 THEN RETURN; END IF;
+  -- Every day's date and every flight's date move with the trip.
+  UPDATE public.trip_itineraries i
+  SET days = coalesce((
+    SELECT jsonb_agg(
+             CASE WHEN jsonb_typeof(d) <> 'object' THEN d ELSE
+               trip_private.lab_shift_date(d, p_days)
+               || CASE WHEN jsonb_typeof(d->'flights') = 'array' THEN jsonb_build_object('flights', (
+                    SELECT coalesce(jsonb_agg(trip_private.lab_shift_date(f, p_days) ORDER BY fo), '[]'::jsonb)
+                    FROM jsonb_array_elements(d->'flights') WITH ORDINALITY x(f, fo)))
+                  ELSE '{}'::jsonb END
+             END ORDER BY n)
+    FROM jsonb_array_elements(i.days) WITH ORDINALITY e(d, n)), '[]'::jsonb)
+  WHERE i.trip_id = p_trip;
+  -- Day tags are keyed by date. Take them all out first, then put them back on the moved dates, so
+  -- a moved tag never meets an old row that is still there.
+  SELECT coalesce(jsonb_agg(jsonb_build_object('d', day_date, 't', tag, 'c', created_at)), '[]'::jsonb)
+  INTO v_tags FROM public.trip_day_tags WHERE trip_id = p_trip;
+  DELETE FROM public.trip_day_tags WHERE trip_id = p_trip;
+  INSERT INTO public.trip_day_tags (trip_id, day_date, tag, created_at)
+  SELECT p_trip, (x->>'d')::date + p_days, x->>'t', (x->>'c')::timestamptz
+  FROM jsonb_array_elements(v_tags) x;
 END
 $$;
 
@@ -9525,7 +10095,12 @@ BEGIN
   DELETE FROM public.mission_votes WHERE trip_id=p_trip; DELETE FROM public.photo_posts WHERE trip_id=p_trip;
   DELETE FROM public.day_votes WHERE trip_id=p_trip; DELETE FROM public.airport_claims WHERE trip_id=p_trip;
   DELETE FROM public.trip_item_alternatives WHERE trip_id=p_trip;
-  PERFORM trip_private.lab_itinerary(p_trip);
+  -- Keep the trip's own itinerary, moved with the dates; seed the sample one only when there is none.
+  IF EXISTS (SELECT 1 FROM public.trip_itineraries WHERE trip_id = p_trip AND jsonb_array_length(days) > 0) THEN
+    PERFORM trip_private.lab_move_itinerary(p_trip, v_days);
+  ELSE
+    PERFORM trip_private.lab_itinerary(p_trip);
+  END IF;
   IF p_target = 'rest' THEN
     UPDATE public.trips SET surprise_mode=false, rest_days = array_append(array_remove(rest_days, today), today) WHERE id=p_trip;
   END IF;
@@ -9538,6 +10113,21 @@ BEGIN
   BEGIN PERFORM trip_private.ensure_weekly_questions(p_trip); EXCEPTION WHEN others THEN NULL; END;
   IF p_target IN ('end','feedback','wrapped') THEN UPDATE public.trips SET ended_at = now() WHERE id=p_trip; END IF;
 END $$;
+
+
+--
+-- Name: lab_shift_date(jsonb, integer); Type: FUNCTION; Schema: trip_private; Owner: -
+--
+
+CREATE FUNCTION trip_private.lab_shift_date(p_item jsonb, p_days integer) RETURNS jsonb
+    LANGUAGE sql IMMUTABLE
+    SET search_path TO ''
+    AS $_$
+  SELECT CASE
+    WHEN jsonb_typeof(p_item) = 'object' AND coalesce(p_item->>'date', '') ~ '^\d{4}-\d{2}-\d{2}$'
+      THEN jsonb_set(p_item, '{date}', to_jsonb(((p_item->>'date')::date + p_days)::text))
+    ELSE p_item END
+$_$;
 
 
 --
@@ -9714,6 +10304,10 @@ CREATE FUNCTION trip_private.live_and_crowns_due() RETURNS integer
     AS $$
 DECLARE r record; n int := 0;
 BEGIN
+  FOR r IN SELECT DISTINCT s.trip_id FROM public.trip_schedule s
+           WHERE s.kind = 'answer_card' AND s.settled_at IS NULL AND s.closes_at <= now() LOOP
+    n := n + trip_private.settle_answer_cards(r.trip_id);
+  END LOOP;
   FOR r IN SELECT id FROM public.live_sessions WHERE status = 'open' AND auto_close_at <= now() LOOP
     PERFORM trip_private.close_live_session(r.id, true); n := n + 1;
   END LOOP;
@@ -9791,18 +10385,23 @@ BEGIN
   IF NOT v_first THEN RETURN false; END IF;
 
   PERFORM trip_private.award_points(l.trip_id, p_presenter, l.season, 'game_night_present', l.id, 20, 'approved', now(), auth.uid());
-  SELECT * INTO s FROM public.trip_schedule
-  WHERE trip_id = l.trip_id AND user_id = p_presenter AND opens_at <= now()
-    AND ((NOT l.is_crowning AND kind = 'sealed_quest' AND ref_id = l.call_night_id) OR (l.is_crowning AND kind = 'trip_quest'))
-  LIMIT 1;
-  IF FOUND THEN
+  -- A call night counts that night's Quest 1. The crowning / finale night counts Quest 2 and, when
+  -- there was no call night, the Quest 1 kept for the finale (Dec 2026 add-on): two separate quests.
+  FOR s IN SELECT * FROM public.trip_schedule
+    WHERE trip_id = l.trip_id AND user_id = p_presenter AND opens_at <= now()
+      AND ((NOT l.is_crowning AND kind = 'sealed_quest' AND ref_id = l.call_night_id)
+           OR (l.is_crowning AND (kind = 'trip_quest' OR (kind = 'sealed_quest' AND slot = 'finale'))))
+  LOOP
     INSERT INTO public.proofs (trip_id, user_id, schedule_id, source, body, crew_status, approved_by, approved_at, expires_at)
     VALUES (l.trip_id, p_presenter, s.id, CASE s.kind WHEN 'trip_quest' THEN 'trip_quest' ELSE 'sealed_quest' END,
             'Presented live', 'approved', auth.uid(), now(), now())
     ON CONFLICT (schedule_id, user_id, part) DO UPDATE
       SET crew_status = 'approved', approved_by = excluded.approved_by, approved_at = now()
       WHERE public.proofs.crew_status = 'waiting';
-    IF s.points IS NOT NULL THEN
+    -- Quest 1 points belong to Pre-Flight: none once the Early Bird crown is decided (the finale
+    -- presentation still earns the night's "showed up and presented" points above).
+    IF s.points IS NOT NULL AND NOT (s.kind = 'sealed_quest' AND EXISTS (
+         SELECT 1 FROM public.trip_crownings c WHERE c.trip_id = l.trip_id AND c.season = 'preflight')) THEN
       IF trip_private.award_points(l.trip_id, p_presenter, CASE s.kind WHEN 'trip_quest' THEN 'trip_season' ELSE 'preflight' END,
                                    CASE s.kind WHEN 'trip_quest' THEN 'trip_quest' ELSE 'sealed_quest' END, s.id, s.points,
                                    'approved', now(), auth.uid()) IS NOT NULL THEN
@@ -9810,7 +10409,7 @@ BEGIN
                                                s.id, 'approved');
       END IF;
     END IF;
-  END IF;
+  END LOOP;
   RETURN true;
 END
 $$;
@@ -10441,6 +11040,25 @@ $$;
 
 
 --
+-- Name: my_culture_postcard_heart(text); Type: FUNCTION; Schema: trip_private; Owner: -
+--
+
+CREATE FUNCTION trip_private.my_culture_postcard_heart(p_token text) RETURNS boolean
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.trip_guides g
+    JOIN public.trips t ON t.id = g.trip_id
+    JOIN trip_private.culture_postcard_hearts h ON h.trip_id = t.id
+    WHERE g.token = p_token AND g.published_at IS NOT NULL
+      AND t.rules_version = 2 AND t.room = 'show_culture'
+      AND h.user_id = auth.uid()
+  )
+$$;
+
+
+--
 -- Name: my_join_declines(); Type: FUNCTION; Schema: trip_private; Owner: -
 --
 
@@ -10579,8 +11197,8 @@ BEGIN
            CASE WHEN s.shown THEN trip_private.tailor_text(c.title, t) END,
            CASE WHEN s.shown THEN s.tailored_text END,
            CASE WHEN s.shown THEN trip_private.tailor_text(c.insight, t) END,
-           CASE WHEN s.shown THEN c.choices END,
-           CASE WHEN s.shown THEN c.items END
+           CASE WHEN s.shown THEN trip_private.tailor_items(c.choices, t) END,
+           CASE WHEN s.shown THEN trip_private.tailor_items(c.items, t) END
     FROM visible s
     LEFT JOIN public.content_items c ON c.id = s.content_item_id
     ORDER BY s.opens_at, s.kind, s.slot;
@@ -10651,6 +11269,21 @@ CREATE FUNCTION trip_private.my_waiting_trips() RETURNS TABLE(trip_id uuid, name
     SET search_path TO 'public'
     AS $$
  SELECT t.id, t.name, t.destination FROM public.trip_members m JOIN public.trips t ON t.id=m.trip_id WHERE m.user_id=auth.uid() AND m.status='pending' $$;
+
+
+--
+-- Name: my_ws_ratings(uuid); Type: FUNCTION; Schema: trip_private; Owner: -
+--
+
+CREATE FUNCTION trip_private.my_ws_ratings(p_trip uuid) RETURNS TABLE(schedule_id uuid, day date, rating integer)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF NOT trip_private.is_trip_member(p_trip, auth.uid()) THEN RAISE EXCEPTION 'Join this trip first'; END IF;
+  RETURN QUERY SELECT r.schedule_id, r.day, r.rating::int FROM public.ws_day_ratings r
+    WHERE r.trip_id = p_trip AND r.user_id = auth.uid() ORDER BY r.day;
+END $$;
 
 
 --
@@ -11277,10 +11910,10 @@ END $$;
 
 
 --
--- Name: pick_content(uuid, text, text, text); Type: FUNCTION; Schema: trip_private; Owner: -
+-- Name: pick_content(uuid, text, text, text, uuid); Type: FUNCTION; Schema: trip_private; Owner: -
 --
 
-CREATE FUNCTION trip_private.pick_content(p_trip uuid, p_kind text, p_variant text, p_seed text) RETURNS uuid
+CREATE FUNCTION trip_private.pick_content(p_trip uuid, p_kind text, p_variant text, p_seed text, p_user uuid DEFAULT NULL::uuid) RETURNS uuid
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
@@ -11289,10 +11922,27 @@ CREATE FUNCTION trip_private.pick_content(p_trip uuid, p_kind text, p_variant te
   JOIN public.content_items c ON c.kind = ANY (trip_private.content_kinds(p_kind, p_variant)) AND trip_private.content_fits(c, t)
   WHERE t.id = p_trip
     AND (p_kind <> 'daily_discovery' OR (p_variant = 'question') = (cardinality(c.choices) > 0))
+    AND (p_kind <> 'learn_card' OR coalesce(cardinality(c.choices), 0) = 0)
     AND (p_kind <> 'surprise_drop' OR p_variant IN ('speed', 'photo') OR cardinality(c.items) > 0)
-  ORDER BY (SELECT count(*) FROM public.trip_schedule s WHERE s.trip_id = p_trip AND s.content_item_id = c.id),
+  -- Quest 2 prefers real Quest 2 content (the at-home cook / make / perform ones) over the other
+  -- quest kinds it may fall back to (Dec 2026 add-on).
+  ORDER BY (p_kind = 'trip_quest' AND c.kind = 'trip_quest') DESC,
+           -- Answer cards: a prompt not yet dealt that day first, so a crew gets different ones (variant = day).
+           (SELECT count(*) FROM public.trip_schedule s WHERE p_kind = 'answer_card' AND s.trip_id = p_trip AND s.kind = 'answer_card'
+              AND s.variant = p_variant AND s.content_item_id = c.id),
+           (SELECT count(*) FROM public.trip_schedule s WHERE s.trip_id = p_trip AND s.content_item_id = c.id),
+           -- Founder PDF p.8: nobody gets the same kind of task twice. A task type this player (or the crew, for a
+           -- shared card) hasn't had in this kind of card yet. Untagged content counts as new.
+           (SELECT count(*) FROM public.trip_schedule s JOIN public.content_items u ON u.id = s.content_item_id
+              WHERE c.task_type IS NOT NULL AND s.trip_id = p_trip AND s.kind = p_kind
+                AND s.user_id IS NOT DISTINCT FROM p_user AND u.task_type = c.task_type),
+           -- A solo player's traveler type first (R-351, R-352: foodie, explorer, chill…)
+           (c.vibe IS NOT NULL AND c.vibe = ANY (t.traveler_types)) DESC,
            (c.vibe IS NOT NULL AND c.vibe = t.vibe) DESC,
            (c.focus IS NOT NULL AND c.focus = ANY (t.focuses)) DESC,
+           -- …and from every layer of the culture: the layer this trip has seen least (PDF p.8).
+           (SELECT count(*) FROM public.trip_schedule s JOIN public.content_items u ON u.id = s.content_item_id
+              WHERE c.layer IS NOT NULL AND s.trip_id = p_trip AND u.layer = c.layer),
            (c.culture IS NOT NULL) DESC,
            trip_private.schedule_hash(p_seed || c.id::text)
   LIMIT 1
@@ -11844,6 +12494,40 @@ $$;
 
 
 --
+-- Name: post_answer_card(uuid, text); Type: FUNCTION; Schema: trip_private; Owner: -
+--
+
+CREATE FUNCTION trip_private.post_answer_card(p_item uuid, p_body text) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE s public.trip_schedule; v_body text := trip_private.trim_answer(p_body); v_id uuid; v_points int := 0; v_phase text;
+BEGIN
+  SELECT * INTO s FROM public.trip_schedule WHERE id = p_item;
+  IF NOT FOUND OR s.kind <> 'answer_card' OR s.user_id IS DISTINCT FROM auth.uid()
+     OR NOT trip_private.is_trip_member(s.trip_id, auth.uid()) THEN
+    RAISE EXCEPTION 'That isn''t one of your Answer cards';
+  END IF;
+  IF now() < s.opens_at THEN RAISE EXCEPTION 'That card hasn''t opened yet'; END IF;
+  IF s.closes_at IS NOT NULL AND now() >= s.closes_at THEN RAISE EXCEPTION 'That card has closed for the day'; END IF;
+  IF s.content_item_id IS NULL OR s.tailored_text IS NULL THEN RAISE EXCEPTION 'This card isn''t ready yet'; END IF;
+  IF char_length(v_body) NOT BETWEEN 1 AND 280 THEN RAISE EXCEPTION 'Write 1 to 280 characters'; END IF;
+  IF NOT trip_private.content_text_safe(v_body) THEN RAISE EXCEPTION 'Please reword that'; END IF;
+  INSERT INTO public.answer_card_answers (trip_id, schedule_id, user_id, day, prompt, body)
+  VALUES (s.trip_id, s.id, auth.uid(), s.day, s.tailored_text, v_body)
+  ON CONFLICT (schedule_id) DO NOTHING
+  RETURNING id INTO v_id;
+  IF v_id IS NULL THEN RAISE EXCEPTION 'You''ve already answered this one'; END IF;
+  SELECT phase INTO v_phase FROM trip_private.trip_phase(s.trip_id, now());
+  IF s.points IS NOT NULL AND v_phase = 'preflight'
+     AND trip_private.award_points(s.trip_id, auth.uid(), 'preflight', 'answer_card', s.id, s.points, 'approved', now(), auth.uid()) IS NOT NULL THEN
+    v_points := s.points;
+  END IF;
+  RETURN v_points;
+END $$;
+
+
+--
 -- Name: post_game_night_poll(uuid, jsonb); Type: FUNCTION; Schema: trip_private; Owner: -
 --
 
@@ -11897,6 +12581,55 @@ CREATE FUNCTION trip_private.post_quest(p_trip uuid, p_date date, p_quest intege
  IF g.tag NOT IN ('Explore','Party') OR p_quest NOT BETWEEN 0 AND 2 THEN RAISE EXCEPTION 'No quests today'; END IF;
  IF p_photo IS NOT NULL AND NOT trip_private.valid_photo(p_trip,p_photo) THEN RAISE EXCEPTION 'Photo upload failed'; END IF;
  INSERT INTO public.quest_posts(trip_id,day_date,user_id,quest,photo_path) VALUES(p_trip,p_date,auth.uid(),p_quest,p_photo) ON CONFLICT(trip_id,day_date,user_id,quest) DO UPDATE SET photo_path=coalesce(excluded.photo_path,public.quest_posts.photo_path);
+END $$;
+
+
+--
+-- Name: post_teach_it(uuid, text); Type: FUNCTION; Schema: trip_private; Owner: -
+--
+
+CREATE FUNCTION trip_private.post_teach_it(p_item uuid, p_body text) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  s public.trip_schedule;
+  t public.trips;
+  v_body text := trip_private.trim_answer(p_body);
+  v_new boolean;
+  v_points int := 0;
+  v_phase text;
+BEGIN
+  SELECT * INTO s FROM public.trip_schedule WHERE id = p_item;
+  IF NOT FOUND OR s.kind <> 'learn_card' OR s.variant IS DISTINCT FROM 'teach'
+     OR NOT trip_private.is_trip_member(s.trip_id, auth.uid()) THEN
+    RAISE EXCEPTION 'That isn''t a Teach it card in your trip';
+  END IF;
+  SELECT * INTO t FROM public.trips WHERE id = s.trip_id;
+  IF t.room <> 'show_culture' OR t.play_mode NOT IN ('solo', 'crew') THEN
+    RAISE EXCEPTION 'Teach it cards are for Show your culture';
+  END IF;
+  IF now() < s.opens_at THEN RAISE EXCEPTION 'That card hasn''t opened yet'; END IF;
+  IF s.closes_at IS NOT NULL AND now() >= s.closes_at THEN RAISE EXCEPTION 'That card has closed for the day'; END IF;
+  IF s.content_item_id IS NULL OR s.tailored_text IS NULL THEN RAISE EXCEPTION 'This card isn''t ready yet'; END IF;
+  IF char_length(coalesce(v_body, '')) NOT BETWEEN 1 AND 280 THEN RAISE EXCEPTION 'Write 1 to 280 characters'; END IF;
+  IF NOT trip_private.content_text_safe(v_body) THEN RAISE EXCEPTION 'Please reword that'; END IF;
+  INSERT INTO public.teach_it_entries (trip_id, schedule_id, user_id, day, prompt, body)
+  VALUES (s.trip_id, s.id, auth.uid(), s.day, s.tailored_text, v_body)
+  ON CONFLICT (schedule_id, user_id) DO UPDATE SET body = excluded.body, updated_at = now()
+  RETURNING (xmax = 0) INTO v_new;
+  IF v_new THEN
+    -- The Learn card's point, Pre-Flight only (Phase 1 rule); the ledger key keeps it to one.
+    SELECT phase INTO v_phase FROM trip_private.trip_phase(s.trip_id, now());
+    IF s.points IS NOT NULL AND v_phase = 'preflight'
+       AND trip_private.award_points(s.trip_id, auth.uid(), 'preflight', 'learn_card', s.id, s.points, 'approved', now(), auth.uid()) IS NOT NULL THEN
+      v_points := s.points;
+    END IF;
+    INSERT INTO public.daily_answers (schedule_id, trip_id, user_id, choice, correct, points)
+    VALUES (s.id, s.trip_id, auth.uid(), NULL, NULL, v_points)
+    ON CONFLICT (schedule_id, user_id) DO NOTHING;
+  END IF;
+  RETURN v_points;
 END $$;
 
 
@@ -12166,11 +12899,13 @@ CREATE FUNCTION trip_private.proof_challenge(p_proof uuid) RETURNS TABLE(challen
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-  SELECT coalesce(CASE WHEN s.variant IN ('bingo', 'scavenger') AND cardinality(c.items) > p.part THEN c.items[p.part + 1] END,
+  SELECT coalesce(CASE WHEN s.variant IN ('bingo', 'scavenger') AND cardinality(c.items) > p.part
+                       THEN trip_private.tailor_text(c.items[p.part + 1], t) END,
                   s.tailored_text, c.title, ''),
          p.ai_status = 'pending', p.trip_id, p.user_id
   FROM public.proofs p
   JOIN public.trip_schedule s ON s.id = p.schedule_id
+  JOIN public.trips t ON t.id = p.trip_id
   LEFT JOIN public.content_items c ON c.id = s.content_item_id
   WHERE p.id = p_proof
 $$;
@@ -12309,7 +13044,10 @@ CREATE FUNCTION trip_private.public_guide(p_token text) RETURNS TABLE(title text
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-  SELECT t.name, coalesce(t.cultures[1], t.destination), t.start_date, t.end_date, t.room,
+  SELECT t.name,
+         CASE WHEN coalesce((trip_private.room_rules(t.room)->>'atHome')::boolean, false)
+              THEN coalesce(t.cultures[1], t.destination) ELSE t.destination END,
+         t.start_date, t.end_date, t.room,
          i.day, i.kind, i.author, i.prompt, i.body, i.photo_path
   FROM public.trip_guides g
   JOIN public.trips t ON t.id = g.trip_id
@@ -12632,6 +13370,45 @@ $$;
 
 
 --
+-- Name: ranked_standings(uuid, text, boolean); Type: FUNCTION; Schema: trip_private; Owner: -
+--
+
+CREATE FUNCTION trip_private.ranked_standings(p_trip uuid, p_season text, p_former boolean) RETURNS TABLE(user_id uuid, points integer, rank integer, showcase_points integer, last_earned_at timestamp with time zone)
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  WITH totals AS (
+    SELECT m.user_id,
+           coalesce(sum(l.points), 0)::int AS points,
+           coalesce(sum(l.points) FILTER (WHERE l.source = 'showcase'), 0)::int AS showcase_points,
+           max(l.earned_at) AS last_earned_at
+    FROM public.trip_members m
+    LEFT JOIN public.points_ledger l
+      ON l.trip_id = m.trip_id AND l.user_id = m.user_id AND l.season = p_season AND l.status = 'approved'
+    WHERE m.trip_id = p_trip AND m.status = 'approved'
+    GROUP BY m.user_id
+    UNION ALL
+    -- Deleted accounts: their earned points stay on the board (the app shows "Former player").
+    SELECT l.user_id,
+           sum(l.points)::int,
+           coalesce(sum(l.points) FILTER (WHERE l.source = 'showcase'), 0)::int,
+           max(l.earned_at)
+    FROM public.points_ledger l
+    WHERE p_former AND l.trip_id = p_trip AND l.season = p_season AND l.status = 'approved'
+      AND NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id = l.user_id)
+      AND NOT EXISTS (SELECT 1 FROM public.trip_members m
+                      WHERE m.trip_id = l.trip_id AND m.user_id = l.user_id AND m.status = 'approved')
+    GROUP BY l.user_id
+  )
+  SELECT t.user_id, t.points,
+         (rank() OVER (ORDER BY t.points DESC, t.showcase_points DESC, t.last_earned_at ASC NULLS LAST))::int,
+         t.showcase_points, t.last_earned_at
+  FROM totals t
+  ORDER BY 3, t.user_id
+$$;
+
+
+--
 -- Name: rate_content(uuid, text, text, text, integer); Type: FUNCTION; Schema: trip_private; Owner: -
 --
 
@@ -12642,6 +13419,61 @@ CREATE FUNCTION trip_private.rate_content(p_trip uuid, p_kind text, p_key text, 
 IF NOT trip_private.is_trip_member(p_trip,auth.uid()) THEN RAISE EXCEPTION 'Not in this trip'; END IF;
 IF p_vote NOT IN (-1,1) OR p_kind NOT IN ('card','qotw','bingo','quest','mission') THEN RAISE EXCEPTION 'Invalid rating'; END IF;
 INSERT INTO public.content_feedback(kind,item_key,item_text,vote) VALUES (p_kind,left(p_key,64),left(p_text,300),p_vote);
+END $$;
+
+
+--
+-- Name: rate_ws_day(uuid, integer); Type: FUNCTION; Schema: trip_private; Owner: -
+--
+
+CREATE FUNCTION trip_private.rate_ws_day(p_item uuid, p_rating integer) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE s public.trip_schedule;
+BEGIN
+  SELECT * INTO s FROM public.trip_schedule WHERE id = p_item;
+  IF NOT FOUND OR s.kind <> 'ws_quest' OR s.user_id IS DISTINCT FROM auth.uid()
+     OR NOT trip_private.is_trip_member(s.trip_id, auth.uid()) THEN
+    RAISE EXCEPTION 'That isn''t one of your Window Seat days';
+  END IF;
+  IF p_rating IS NULL OR p_rating NOT BETWEEN 1 AND 5 THEN RAISE EXCEPTION 'Rate the day from 1 to 5'; END IF;
+  IF now() < s.opens_at THEN RAISE EXCEPTION 'That day hasn''t started yet'; END IF;
+  IF s.closes_at IS NOT NULL AND now() >= s.closes_at + interval '12 hours' THEN RAISE EXCEPTION 'That day has closed'; END IF;
+  INSERT INTO public.ws_day_ratings (schedule_id, trip_id, user_id, day, rating)
+  VALUES (s.id, s.trip_id, auth.uid(), s.day, p_rating)
+  ON CONFLICT (schedule_id) DO UPDATE SET rating = excluded.rating, updated_at = now()
+    WHERE public.ws_day_ratings.rating IS DISTINCT FROM excluded.rating;
+  RETURN p_rating;
+END $$;
+
+
+--
+-- Name: react_answer(uuid, text); Type: FUNCTION; Schema: trip_private; Owner: -
+--
+
+CREATE FUNCTION trip_private.react_answer(p_answer uuid, p_emoji text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE a public.answer_card_answers; s public.trip_schedule;
+BEGIN
+  SELECT * INTO a FROM public.answer_card_answers WHERE id = p_answer;
+  IF NOT FOUND OR NOT trip_private.is_trip_member(a.trip_id, auth.uid()) THEN RAISE EXCEPTION 'That answer isn''t in your trip'; END IF;
+  IF a.user_id = auth.uid() THEN RAISE EXCEPTION 'You can''t react to your own answer'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.answer_card_answers m WHERE m.trip_id = a.trip_id AND m.day = a.day AND m.user_id = auth.uid()) THEN
+    RAISE EXCEPTION 'Post your own answer first';
+  END IF;
+  SELECT * INTO s FROM public.trip_schedule WHERE id = a.schedule_id;
+  IF now() >= s.closes_at OR s.settled_at IS NOT NULL THEN RAISE EXCEPTION 'Reactions for this day have closed'; END IF;
+  IF p_emoji IS NULL THEN
+    DELETE FROM public.answer_card_reactions WHERE answer_id = p_answer AND user_id = auth.uid();
+    RETURN;
+  END IF;
+  IF p_emoji NOT IN ('heart', 'laugh') THEN RAISE EXCEPTION 'Pick a heart or a laugh'; END IF;
+  INSERT INTO public.answer_card_reactions (answer_id, trip_id, user_id, emoji) VALUES (p_answer, a.trip_id, auth.uid(), p_emoji)
+  ON CONFLICT (answer_id, user_id) DO UPDATE SET emoji = excluded.emoji, updated_at = now()
+    WHERE public.answer_card_reactions.emoji IS DISTINCT FROM excluded.emoji;
 END $$;
 
 
@@ -13347,11 +14179,11 @@ CREATE FUNCTION trip_private.room_rules(p_room text) RETURNS jsonb
     SET search_path TO ''
     AS $$
   SELECT CASE p_room
-    WHEN 'trip' THEN '{"atHome":false,"contentTags":["trip"],"crowningLabel":"Crowning night","dailyQuest":false,"id":"trip","journal":false,"mainDays":{"max":14,"min":1},"maxCallNights":4,"maxCrew":12,"maxFocuses":0,"modes":["solo","crew","offline"],"photosKept":{"group":6,"solo":10},"pointsEnabled":true,"postcardPicksPerPlayer":2,"preFlightDays":{"max":10,"min":0,"skippable":true},"takeoff":"airport_missions","tripSeasonStart":"arrival_button"}'::jsonb
-    WHEN 'window_seat' THEN '{"atHome":false,"contentTags":["trip","solo"],"crowningLabel":"Crowning night","dailyQuest":true,"id":"window_seat","journal":true,"mainDays":{"max":14,"min":1},"maxCallNights":4,"maxCrew":4,"maxFocuses":0,"modes":["solo","crew"],"photosKept":{"group":10,"solo":10},"pointsEnabled":true,"postcardPicksPerPlayer":5,"preFlightDays":{"max":10,"min":0,"skippable":true},"takeoff":"airport_missions","tripSeasonStart":"arrival_button"}'::jsonb
-    WHEN 'explore_culture' THEN '{"atHome":true,"contentTags":["at_home"],"crowningLabel":"Finale night","dailyQuest":false,"id":"explore_culture","journal":false,"mainDays":{"max":7,"min":1},"maxCallNights":4,"maxCrew":12,"maxFocuses":2,"modes":["solo","crew","offline"],"photosKept":{"group":6,"solo":10},"pointsEnabled":true,"postcardPicksPerPlayer":2,"preFlightDays":{"max":10,"min":0,"skippable":true},"takeoff":"home_missions","tripSeasonStart":"first_experience_day"}'::jsonb
-    WHEN 'show_culture' THEN '{"atHome":true,"contentTags":["at_home"],"crowningLabel":"Finale night","dailyQuest":false,"id":"show_culture","journal":false,"mainDays":{"max":7,"min":1},"maxCallNights":4,"maxCrew":12,"maxFocuses":0,"modes":["solo","crew","offline"],"photosKept":{"group":6,"solo":10},"pointsEnabled":true,"postcardPicksPerPlayer":2,"preFlightDays":{"max":10,"min":0,"skippable":true},"takeoff":"home_missions","tripSeasonStart":"first_experience_day"}'::jsonb
-    WHEN 'game_night' THEN '{"atHome":true,"contentTags":["at_home","trip"],"crowningLabel":"Game night","dailyQuest":false,"id":"game_night","journal":false,"mainDays":{"max":1,"min":1},"maxCallNights":0,"maxCrew":12,"maxFocuses":0,"modes":["crew","offline"],"photosKept":{"group":0,"solo":0},"pointsEnabled":false,"postcardPicksPerPlayer":0,"preFlightDays":{"max":0,"min":0,"skippable":false},"takeoff":"none","tripSeasonStart":"first_experience_day"}'::jsonb
+    WHEN 'trip' THEN '{"atHome":false,"maxCrew":12,"mainDays":{"min":1,"max":14},"preFlightDays":{"min":1,"max":7,"skippable":true},"maxCallNights":4,"callNightMinPreFlightDays":2,"takeoff":"airport_missions","tripSeasonStart":"arrival_button","crowningLabel":"Crowning night","photosKept":{"group":6,"solo":10},"postcardPicksPerPlayer":2,"dailyQuest":false,"journal":false,"maxFocuses":0,"pointsEnabled":true,"id":"trip","modes":["crew"],"contentTags":["trip"]}'::jsonb
+    WHEN 'window_seat' THEN '{"atHome":false,"maxCrew":4,"mainDays":{"min":1,"max":14},"preFlightDays":{"min":1,"max":7,"skippable":true},"maxCallNights":4,"callNightMinPreFlightDays":2,"takeoff":"airport_missions","tripSeasonStart":"arrival_button","crowningLabel":"Crowning night","photosKept":{"group":10,"solo":10},"postcardPicksPerPlayer":5,"dailyQuest":true,"journal":true,"maxFocuses":0,"pointsEnabled":true,"id":"window_seat","modes":["solo","crew","offline"],"contentTags":["trip","solo"]}'::jsonb
+    WHEN 'explore_culture' THEN '{"atHome":true,"maxCrew":12,"mainDays":{"min":1,"max":7},"preFlightDays":{"min":1,"max":7,"skippable":true},"maxCallNights":4,"callNightMinPreFlightDays":2,"takeoff":"home_missions","tripSeasonStart":"first_experience_day","crowningLabel":"Finale night","photosKept":{"group":6,"solo":10},"postcardPicksPerPlayer":2,"dailyQuest":false,"journal":false,"maxFocuses":2,"pointsEnabled":true,"id":"explore_culture","modes":["crew"],"contentTags":["at_home"]}'::jsonb
+    WHEN 'show_culture' THEN '{"atHome":true,"maxCrew":12,"mainDays":{"min":1,"max":7},"preFlightDays":{"min":1,"max":7,"skippable":true},"maxCallNights":4,"callNightMinPreFlightDays":2,"takeoff":"home_missions","tripSeasonStart":"first_experience_day","crowningLabel":"Finale night","photosKept":{"group":6,"solo":10},"postcardPicksPerPlayer":2,"dailyQuest":false,"journal":false,"maxFocuses":0,"pointsEnabled":true,"id":"show_culture","modes":["solo","crew"],"contentTags":["at_home"]}'::jsonb
+    WHEN 'game_night' THEN '{"atHome":true,"maxCrew":12,"mainDays":{"min":1,"max":1},"preFlightDays":{"min":0,"max":0,"skippable":false},"maxCallNights":0,"callNightMinPreFlightDays":0,"takeoff":"none","tripSeasonStart":"first_experience_day","crowningLabel":"Game night","photosKept":{"group":0,"solo":0},"postcardPicksPerPlayer":0,"dailyQuest":false,"journal":false,"maxFocuses":0,"pointsEnabled":false,"id":"game_night","modes":["crew","offline"],"contentTags":["at_home","trip"]}'::jsonb
   END
 $$;
 
@@ -13446,6 +14278,80 @@ FROM jsonb_array_elements(p_rows) r WHERE EXISTS (SELECT 1 FROM public.trip_memb
 ON CONFLICT (trip_id,week_number,user_id) DO UPDATE SET here=EXCLUDED.here,
   won=CASE WHEN v_host=auth.uid() AND EXCLUDED.user_id=auth.uid() THEN public.game_scores.won ELSE EXCLUDED.won END,
   correct_guesses=EXCLUDED.correct_guesses; END $$;
+
+
+--
+-- Name: save_generated_content(text, jsonb); Type: FUNCTION; Schema: trip_private; Owner: -
+--
+
+CREATE FUNCTION trip_private.save_generated_content(p_key text, p_items jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE
+  r trip_private.content_gen_runs;
+  it jsonb;
+  v_body text; v_title text; v_insight text; v_items text[]; v_rooms text[]; v_modes text[];
+  v_ref text; v_id uuid; v_added int := 0; v_dup int := 0; v_bad int := 0;
+BEGIN
+  SELECT * INTO r FROM trip_private.content_gen_runs WHERE key = p_key FOR UPDATE;
+  IF NOT FOUND OR r.status <> 'running' THEN RAISE EXCEPTION 'That generation run isn''t open'; END IF;
+  IF jsonb_typeof(p_items) <> 'array' THEN RAISE EXCEPTION 'Expected a list of items'; END IF;
+  FOR it IN SELECT * FROM jsonb_array_elements(p_items) LOOP
+    BEGIN
+      v_body := btrim(it->>'body');
+      v_title := nullif(btrim(it->>'title'), '');
+      v_insight := nullif(btrim(it->>'insight'), '');
+      v_items := coalesce(ARRAY(SELECT btrim(x) FROM jsonb_array_elements_text(coalesce(it->'items', '[]'::jsonb)) x), '{}');
+      v_rooms := ARRAY(SELECT jsonb_array_elements_text(it->'rooms'));
+      v_modes := ARRAY(SELECT jsonb_array_elements_text(it->'modes'));
+      IF (it->>'kind') IS DISTINCT FROM r.kind
+         OR v_body IS NULL OR length(v_body) NOT BETWEEN 8 AND 240
+         OR length(coalesce(v_title, '')) > 80 OR length(coalesce(v_insight, '')) > 300
+         OR cardinality(v_rooms) = 0 OR NOT v_rooms <@ trip_private.gen_kind_rooms(r.kind)
+         OR cardinality(v_modes) = 0
+         OR (r.kind = 'drop_bingo' AND cardinality(v_items) <> 9)
+         OR (r.kind = 'drop_scavenger' AND cardinality(v_items) NOT BETWEEN 5 AND 8)
+         OR (r.kind NOT IN ('drop_bingo', 'drop_scavenger') AND cardinality(v_items) > 0)
+         OR EXISTS (SELECT 1 FROM unnest(v_items) x WHERE length(x) NOT BETWEEN 2 AND 80)
+         OR coalesce((it->>'min_age')::int, 13) NOT IN (13, 18)
+         OR coalesce((it->>'alcohol')::boolean, false)
+         OR NOT trip_private.content_text_safe(concat_ws(' ', v_title, v_body, v_insight, array_to_string(v_items, ' ')))
+         -- The schedule deals shared cards, so no drinks at all (content_fits refuses alcohol too).
+         OR concat_ws(' ', v_title, v_body, v_insight, array_to_string(v_items, ' '))
+              ~* '\m(beers?|wines?|cocktails?|margaritas?|vodka|tequila|whiske?y|rum|liquor|booze|tipsy|brewery|breweries|pub crawl|bar crawl|happy hour|soju)\M|\msake\M(?!\s+of)'
+         -- No unfilled template placeholders like [dish] or {city}.
+         OR concat_ws(' ', v_title, v_body, v_insight, array_to_string(v_items, ' ')) ~ '[\[\]{}<>]'
+      THEN
+        v_bad := v_bad + 1;
+        CONTINUE;
+      END IF;
+      v_ref := 'ai-' || md5(r.kind || '|' || lower(regexp_replace(v_body, '\s+', ' ', 'g')));
+      -- Already in the library under any source (curated, starter or an earlier draft)?
+      IF EXISTS (SELECT 1 FROM public.content_items c WHERE c.kind = r.kind
+                   AND lower(regexp_replace(btrim(c.body), '\s+', ' ', 'g')) = lower(regexp_replace(v_body, '\s+', ' ', 'g'))) THEN
+        v_dup := v_dup + 1;
+        CONTINUE;
+      END IF;
+      INSERT INTO public.content_items (kind, rooms, modes, focus, culture, vibe, difficulty, min_age, alcohol, title, body,
+                                        insight, items, layer, task_type, locale, source, source_ref, reviewed, review_note, active)
+      VALUES (r.kind, v_rooms, v_modes, nullif(it->>'focus', ''), nullif(left(btrim(it->>'culture'), 80), ''),
+              nullif(it->>'vibe', ''), nullif(it->>'difficulty', ''), coalesce((it->>'min_age')::int, 13), false,
+              v_title, v_body, v_insight, v_items, nullif(it->>'layer', ''), nullif(it->>'task_type', ''), 'en',
+              'ai', v_ref, false, left('AI draft · ' || p_key, 200), false)
+      ON CONFLICT (source, source_ref) DO NOTHING
+      RETURNING id INTO v_id;
+      IF v_id IS NULL THEN v_dup := v_dup + 1; ELSE v_added := v_added + 1; END IF;
+      v_id := NULL;
+    EXCEPTION WHEN check_violation OR invalid_text_representation OR not_null_violation OR invalid_parameter_value THEN
+      v_bad := v_bad + 1;
+    END;
+  END LOOP;
+  UPDATE trip_private.content_gen_runs
+  SET added = added + v_added, duplicates = duplicates + v_dup, rejected = rejected + v_bad
+  WHERE key = p_key;
+  RETURN jsonb_build_object('added', v_added, 'duplicates', v_dup, 'rejected', v_bad);
+END $$;
 
 
 --
@@ -13576,6 +14482,13 @@ BEGIN
   -- Free text. Nothing references these rows, and answers already on a locked postcard carry no name.
   DELETE FROM public.wrapup_answers WHERE user_id = v_user;
   DELETE FROM public.journal_entries WHERE user_id = v_user;
+  -- Answer cards (Dec 2026): their answers go (reactions on them cascade), and so do their reactions.
+  DELETE FROM public.answer_card_answers WHERE user_id = v_user;
+  DELETE FROM public.answer_card_reactions WHERE user_id = v_user;
+  -- Window Seat day ratings (Dec 2026, Phase 3).
+  DELETE FROM public.ws_day_ratings WHERE user_id = v_user;
+  -- Show your culture Teach it entries (Dec 2026, Phase 3).
+  DELETE FROM public.teach_it_entries WHERE user_id = v_user;
   DELETE FROM public.window_guide_items WHERE author_id = v_user;
   DELETE FROM public.at_home_answers WHERE user_id = v_user;
   DELETE FROM public.weekly_answers WHERE user_id = v_user;
@@ -14249,25 +15162,36 @@ CREATE FUNCTION trip_private.set_call_nights(p_trip uuid, p_nights jsonb) RETURN
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-DECLARE n jsonb; v_at timestamptz; w record; v_count int := 0;
+DECLARE n jsonb; v_at timestamptz; w record; v_count int := 0; v_keep timestamptz[] := '{}';
 BEGIN
   IF NOT trip_private.is_leader(p_trip) THEN RAISE EXCEPTION 'Only the Captain or Co-Captain can set call nights'; END IF;
   IF jsonb_typeof(coalesce(p_nights, '[]')) <> 'array' THEN RAISE EXCEPTION 'Check the call nights'; END IF;
   SELECT * INTO w FROM trip_private.trip_phase_windows(p_trip) x WHERE x.phase = 'preflight';
-  DELETE FROM public.call_nights WHERE trip_id = p_trip AND starts_at > now();
   FOR n IN SELECT * FROM jsonb_array_elements(coalesce(p_nights, '[]')) LOOP
     BEGIN
       v_at := (n->>'startsAt')::timestamptz;
     EXCEPTION WHEN others THEN RAISE EXCEPTION 'Pick a date and time for each call night';
     END;
     IF v_at IS NULL THEN RAISE EXCEPTION 'Pick a date and time for each call night'; END IF;
+    v_keep := v_keep || v_at;
+  END LOOP;
+  -- Upcoming nights that aren't in the list go; the ones that stay are updated in place, not added
+  -- again, so a night saved earlier isn't checked as a new one (and keeps its id).
+  DELETE FROM public.call_nights WHERE trip_id = p_trip AND starts_at > now() AND NOT (starts_at = ANY (v_keep));
+  FOR n IN SELECT * FROM jsonb_array_elements(coalesce(p_nights, '[]')) LOOP
+    v_at := (n->>'startsAt')::timestamptz;
     CONTINUE WHEN v_at <= now() AND EXISTS (SELECT 1 FROM public.call_nights WHERE trip_id = p_trip AND starts_at = v_at);
     IF v_at <= now() THEN RAISE EXCEPTION 'Call nights need to be in the future'; END IF;
     IF w.ends_at <= w.starts_at OR v_at < w.starts_at OR v_at >= w.ends_at THEN
       RAISE EXCEPTION 'Call nights happen during Pre-Flight, before takeoff day' USING ERRCODE = '22023';
     END IF;
-    INSERT INTO public.call_nights (trip_id, starts_at, call_link, second_link, created_by)
-    VALUES (p_trip, v_at, nullif(btrim(n->>'callLink'), ''), nullif(btrim(n->>'secondLink'), ''), auth.uid());
+    UPDATE public.call_nights
+    SET call_link = nullif(btrim(n->>'callLink'), ''), second_link = nullif(btrim(n->>'secondLink'), '')
+    WHERE trip_id = p_trip AND starts_at = v_at;
+    IF NOT FOUND THEN
+      INSERT INTO public.call_nights (trip_id, starts_at, call_link, second_link, created_by)
+      VALUES (p_trip, v_at, nullif(btrim(n->>'callLink'), ''), nullif(btrim(n->>'secondLink'), ''), auth.uid());
+    END IF;
     v_count := v_count + 1;
   END LOOP;
   RETURN v_count;
@@ -15134,6 +16058,49 @@ END $$;
 
 
 --
+-- Name: settle_answer_cards(uuid); Type: FUNCTION; Schema: trip_private; Owner: -
+--
+
+CREATE FUNCTION trip_private.settle_answer_cards(p_trip uuid) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE t public.trips; d record; w record; n int := 0;
+BEGIN
+  SELECT * INTO t FROM public.trips WHERE id = p_trip;
+  IF NOT FOUND THEN RETURN 0; END IF;
+  FOR d IN
+    SELECT s.day, max(s.closes_at) AS closes FROM public.trip_schedule s
+    WHERE s.trip_id = p_trip AND s.kind = 'answer_card' AND s.settled_at IS NULL
+    GROUP BY s.day HAVING max(s.closes_at) <= now() ORDER BY s.day
+  LOOP
+    PERFORM pg_advisory_xact_lock(hashtextextended('answer_card_settle:' || p_trip::text || ':' || d.day::text, 0));
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM public.trip_schedule s WHERE s.trip_id = p_trip AND s.kind = 'answer_card'
+                              AND s.day = d.day AND s.settled_at IS NULL);
+    IF t.play_mode NOT IN ('solo', 'offline') THEN
+      FOR w IN
+        WITH counts AS (
+          SELECT a.user_id, a.schedule_id,
+                 (SELECT count(*) FROM public.answer_card_reactions r
+                  WHERE r.answer_id = a.id AND r.user_id <> a.user_id AND trip_private.is_trip_member(p_trip, r.user_id)) AS c
+          FROM public.answer_card_answers a
+          WHERE a.trip_id = p_trip AND a.day = d.day AND trip_private.is_trip_member(p_trip, a.user_id))
+        SELECT c.user_id, c.schedule_id FROM counts c
+        WHERE c.c >= 1 AND c.c = (SELECT max(x.c) FROM counts x)
+      LOOP
+        PERFORM trip_private.award_points(p_trip, w.user_id, 'preflight', 'answer_card_bonus', w.schedule_id, 2,
+                                          'approved', d.closes - interval '1 second', NULL);
+      END LOOP;
+    END IF;
+    UPDATE public.trip_schedule SET settled_at = now()
+    WHERE trip_id = p_trip AND kind = 'answer_card' AND day = d.day AND settled_at IS NULL;
+    n := n + 1;
+  END LOOP;
+  RETURN n;
+END $$;
+
+
+--
 -- Name: settle_drops(); Type: FUNCTION; Schema: trip_private; Owner: -
 --
 
@@ -15633,22 +16600,7 @@ CREATE FUNCTION trip_private.standings(p_trip uuid, p_season text) RETURNS TABLE
     LANGUAGE sql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-  WITH totals AS (
-    SELECT m.user_id,
-           coalesce(sum(l.points), 0)::int AS points,
-           coalesce(sum(l.points) FILTER (WHERE l.source = 'showcase'), 0)::int AS showcase_points,
-           max(l.earned_at) AS last_earned_at
-    FROM public.trip_members m
-    LEFT JOIN public.points_ledger l
-      ON l.trip_id = m.trip_id AND l.user_id = m.user_id AND l.season = p_season AND l.status = 'approved'
-    WHERE m.trip_id = p_trip AND m.status = 'approved'
-    GROUP BY m.user_id
-  )
-  SELECT t.user_id, t.points,
-         (rank() OVER (ORDER BY t.points DESC, t.showcase_points DESC, t.last_earned_at ASC NULLS LAST))::int,
-         t.showcase_points, t.last_earned_at
-  FROM totals t
-  ORDER BY 3, t.user_id
+  SELECT * FROM trip_private.ranked_standings(p_trip, p_season, true)
 $$;
 
 
@@ -15805,7 +16757,10 @@ BEGIN
     SET photo_path = excluded.photo_path, body = excluded.body, ai_status = 'not_needed', ai_reason = NULL, ai_flags = NULL
   RETURNING id INTO v_id;
 
-  IF s.points IS NOT NULL THEN
+  -- Pre-Flight points only while the Early Bird crown is open: a Quest 1 kept for the finale and
+  -- finished later still counts as done, without changing a decided crown (Dec 2026 add-on).
+  IF s.points IS NOT NULL AND NOT (v_season = 'preflight' AND EXISTS (
+       SELECT 1 FROM public.trip_crownings c WHERE c.trip_id = s.trip_id AND c.season = 'preflight')) THEN
     PERFORM trip_private.award_points(s.trip_id, auth.uid(), v_season, k.source, s.id, s.points,
                                       CASE WHEN v_solo THEN 'approved' ELSE 'pending' END, now(), auth.uid());
   END IF;
@@ -15937,6 +16892,19 @@ RETURN NEW; END $$;
 
 
 --
+-- Name: tailor_items(text[], public.trips); Type: FUNCTION; Schema: trip_private; Owner: -
+--
+
+CREATE FUNCTION trip_private.tailor_items(p_items text[], t public.trips) RETURNS text[]
+    LANGUAGE sql STABLE
+    SET search_path TO ''
+    AS $$
+  SELECT CASE WHEN p_items IS NULL THEN NULL
+              ELSE ARRAY(SELECT trip_private.tailor_text(x, t) FROM unnest(p_items) WITH ORDINALITY AS u(x, n) ORDER BY n) END
+$$;
+
+
+--
 -- Name: tailor_text(text, public.trips); Type: FUNCTION; Schema: trip_private; Owner: -
 --
 
@@ -15948,7 +16916,7 @@ CREATE FUNCTION trip_private.tailor_text(p_text text, t public.trips) RETURNS te
     '{destination}', coalesce(nullif(t.passport_city, ''), nullif(split_part(t.destination, ',', 1), ''), 'your destination')),
     '{city}', coalesce(nullif(t.passport_city, ''), nullif(split_part(t.destination, ',', 1), ''), 'your city')),
     '{country}', coalesce(nullif(btrim(reverse(split_part(reverse(t.destination), ',', 1))), ''), 'the country')),
-    '{culture}', coalesce(t.cultures[1], nullif(btrim(reverse(split_part(reverse(t.destination), ',', 1))), ''), 'this culture'))
+    '{culture}', coalesce(nullif(btrim(reverse(split_part(reverse(t.destination), ',', 1))), ''), t.cultures[1], 'this culture'))
 $$;
 
 
@@ -16008,6 +16976,30 @@ BEGIN
   END LOOP;
 END
 $$;
+
+
+--
+-- Name: teach_it_board(uuid, date); Type: FUNCTION; Schema: trip_private; Owner: -
+--
+
+CREATE FUNCTION trip_private.teach_it_board(p_trip uuid, p_day date) RETURNS TABLE(entry_id uuid, author_id uuid, author_name text, prompt text, body text, posted_at timestamp with time zone, edited_at timestamp with time zone, mine boolean)
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+DECLARE t public.trips;
+BEGIN
+  IF NOT trip_private.is_trip_member(p_trip, auth.uid()) THEN RAISE EXCEPTION 'Join this trip first'; END IF;
+  SELECT * INTO t FROM public.trips WHERE id = p_trip;
+  RETURN QUERY
+    SELECT e.id, e.user_id, coalesce(pc.game_name, pp.game_name, 'Traveler'), e.prompt, e.body, e.created_at,
+           CASE WHEN e.updated_at > e.created_at THEN e.updated_at END, e.user_id = auth.uid()
+    FROM public.teach_it_entries e
+    LEFT JOIN public.trip_player_cards pc ON pc.trip_id = e.trip_id AND pc.user_id = e.user_id
+    LEFT JOIN public.player_profiles pp ON pp.user_id = e.user_id
+    WHERE e.trip_id = p_trip AND e.day = p_day
+      AND (e.user_id = auth.uid() OR (t.play_mode = 'crew' AND trip_private.is_trip_member(p_trip, e.user_id)))
+    ORDER BY e.user_id = auth.uid() DESC, e.created_at;
+END $$;
 
 
 --
@@ -16250,17 +17242,41 @@ $$;
 -- Name: trip_photos(uuid); Type: FUNCTION; Schema: trip_private; Owner: -
 --
 
-CREATE FUNCTION trip_private.trip_photos(p_trip uuid) RETURNS TABLE(photo_path text, user_id uuid, source text, day_date date, created_at timestamp with time zone)
+CREATE FUNCTION trip_private.trip_photos(p_trip uuid) RETURNS TABLE(photo_path text, user_id uuid, source text, day_date date, created_at timestamp with time zone, proof_id uuid)
     LANGUAGE plpgsql STABLE SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$ BEGIN PERFORM trip_private.require_feature(p_trip, 'photo_wall');
-IF NOT trip_private.is_trip_member(p_trip, auth.uid()) THEN RAISE EXCEPTION 'Join this trip first'; END IF;
-RETURN QUERY SELECT x.photo_path, x.user_id, x.source, x.day_date, x.created_at FROM (
-  SELECT b.photo_path, b.user_id, 'bingo'::text source, b.day_date, b.created_at FROM public.bingo_marks b WHERE b.trip_id=p_trip AND b.photo_path IS NOT NULL
-  UNION ALL SELECT q.photo_path, q.user_id, 'quest', q.day_date, q.created_at FROM public.quest_posts q WHERE q.trip_id=p_trip
-  UNION ALL SELECT p.photo_path, p.user_id, 'challenge', p.day_date, p.created_at FROM public.photo_posts p WHERE p.trip_id=p_trip
-  UNION ALL SELECT a.photo_path, a.user_id, 'airport', a.day_date, a.created_at FROM public.airport_claims a WHERE a.trip_id=p_trip AND a.photo_path IS NOT NULL) x
-WHERE NOT EXISTS (SELECT 1 FROM public.photo_removed r WHERE r.trip_id=p_trip AND r.photo_path=x.photo_path) ORDER BY x.created_at DESC; END $$;
+    SET search_path TO ''
+    AS $$
+BEGIN
+  IF NOT trip_private.is_trip_member(p_trip, auth.uid()) THEN RAISE EXCEPTION 'Join this trip first'; END IF;
+  RETURN QUERY
+  SELECT x.photo_path, x.user_id, x.source, x.day_date, x.created_at, x.proof_id FROM (
+    SELECT b.photo_path, b.user_id, 'bingo'::text AS source, b.day_date, b.created_at, NULL::uuid AS proof_id
+    FROM public.bingo_marks b WHERE b.trip_id = p_trip AND b.photo_path IS NOT NULL
+    UNION ALL
+    SELECT q.photo_path, q.user_id, 'quest', q.day_date, q.created_at, NULL
+    FROM public.quest_posts q WHERE q.trip_id = p_trip
+    UNION ALL
+    SELECT ph.photo_path, ph.user_id, 'challenge', ph.day_date, ph.created_at, NULL
+    FROM public.photo_posts ph WHERE ph.trip_id = p_trip
+    UNION ALL
+    SELECT a.photo_path, a.user_id, 'airport', a.day_date, a.created_at, NULL
+    FROM public.airport_claims a WHERE a.trip_id = p_trip AND a.photo_path IS NOT NULL
+    UNION ALL
+    -- New engine: approved proof photos (quest-proofs bucket) this viewer may see.
+    SELECT p.photo_path, p.user_id, 'proof',
+           coalesce(s.day, (p.created_at AT TIME ZONE coalesce(t.trip_timezone, t.home_timezone))::date),
+           p.created_at, p.id
+    FROM public.proofs p
+    JOIN public.trips t ON t.id = p.trip_id
+    LEFT JOIN public.trip_schedule s ON s.id = p.schedule_id
+    WHERE p.trip_id = p_trip AND p.photo_path IS NOT NULL AND p.photo_removed_at IS NULL AND NOT p.live
+      AND p.crew_status IN ('approved', 'not_needed')
+      AND trip_private.proof_photo_ok(p.id, auth.uid())
+  ) x
+  WHERE NOT EXISTS (SELECT 1 FROM public.photo_removed r WHERE r.trip_id = p_trip AND r.photo_path = x.photo_path)
+  ORDER BY x.created_at DESC;
+END
+$$;
 
 
 --
@@ -16732,6 +17748,45 @@ RETURN QUERY SELECT q.week_number, CASE WHEN q.drops_at <= now() OR trip_private
 
 
 --
+-- Name: world_map(); Type: FUNCTION; Schema: trip_private; Owner: -
+--
+
+CREATE FUNCTION trip_private.world_map() RETURNS TABLE(trip_id uuid, trip_name text, room text, kind text, country text, state text, culture text, season_label text, crowns text[], member boolean, players jsonb)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$
+  -- Every finished trip of a public adult player (R-714, R-721), plus the viewer's own; a trip
+  -- hidden on a profile stays off the map (Q28). One row per trip; players are only the ones shown.
+  WITH seen AS (
+    SELECT s.trip_id, s.user_id, s.kind, s.country, s.state, s.culture, s.stamped_on, s.season_label,
+           s.room, s.crowns
+    FROM public.passport_stamps s
+    JOIN public.trips t ON t.id = s.trip_id AND NOT t.is_sandbox
+    LEFT JOIN public.profile_prefs pr ON pr.user_id = s.user_id
+    WHERE auth.uid() IS NOT NULL
+      AND (s.user_id = auth.uid()
+           OR (coalesce(pr.is_public, false)
+               AND coalesce(trip_private.age_of(s.user_id), 0) >= 18
+               AND NOT (s.trip_id = ANY (coalesce(pr.hidden_trips, '{}')))))
+  )
+  SELECT v.trip_id, t.name, coalesce(min(v.room), 'trip'), min(v.kind), min(v.country), min(v.state),
+         min(v.culture), coalesce(min(v.season_label), trip_private.season_label(min(v.stamped_on))),
+         coalesce((SELECT array_agg(DISTINCT c ORDER BY c)
+                   FROM seen v2 CROSS JOIN LATERAL unnest(v2.crowns) c WHERE v2.trip_id = v.trip_id), '{}'),
+         trip_private.is_trip_member(v.trip_id, auth.uid()),
+         jsonb_agg(jsonb_build_object('user_id', v.user_id, 'game_name', pp.game_name,
+                                      'avatar_style', pp.avatar_style, 'avatar_seed', pp.avatar_seed)
+                   ORDER BY pp.game_name)
+  FROM seen v
+  JOIN public.trips t ON t.id = v.trip_id
+  LEFT JOIN public.player_profiles pp ON pp.user_id = v.user_id
+  GROUP BY v.trip_id, t.name
+  ORDER BY min(v.stamped_on) DESC, t.name
+  LIMIT 1000
+$$;
+
+
+--
 -- Name: wrapup_board(uuid); Type: FUNCTION; Schema: trip_private; Owner: -
 --
 
@@ -16761,14 +17816,42 @@ CREATE FUNCTION trip_private.wrapup_questions(p_trip uuid) RETURNS TABLE(idx int
     LANGUAGE sql STABLE
     SET search_path TO ''
     AS $$
+  WITH t AS (
+    SELECT tr.room, tr.wrapup_by_room,
+           nullif(btrim(reverse(split_part(reverse(tr.destination), ',', 1))), '') AS place
+    FROM public.trips tr WHERE tr.id = p_trip
+  ),
+  general (key, question) AS (
+    VALUES ('emojis', 'Your trip in 3 emojis'), ('best_bite', 'Best bite'), ('song', 'Song of the trip'),
+           ('learned', 'Something new you learned'), ('funniest', 'Funniest moment in 5 words'),
+           ('again', 'One thing you''d do again tomorrow')
+  ),
+  by_room (room, key, question) AS (
+    SELECT 'explore_culture', 'fav_learned', 'Favorite thing you learned' FROM t
+    UNION ALL SELECT 'explore_culture', 'dish_again', 'A dish you''d make again' FROM t
+    UNION ALL SELECT 'explore_culture', 'visit_for_real',
+                     CASE WHEN t.place IS NULL THEN 'Would you visit for real one day?'
+                          ELSE format('Would you visit %s for real?', t.place) END FROM t
+    UNION ALL SELECT 'show_culture', 'know_about',
+                     CASE WHEN t.place IS NULL THEN 'What do you want people to know about your culture?'
+                          ELSE format('What do you want people to know about %s?', t.place) END FROM t
+    UNION ALL SELECT 'show_culture', 'try_at_home', 'One thing to try at home' FROM t
+    UNION ALL SELECT 'show_culture', 'taste_of_home', 'The dish that tastes like home' FROM t
+  ),
+  pool AS (
+    -- The room's own questions when the trip opted in; otherwise (and for rooms without a list)
+    -- the general ones, exactly as before.
+    SELECT b.key, b.question FROM by_room b, t WHERE t.wrapup_by_room AND b.room = t.room
+    UNION ALL
+    SELECT g.key, g.question FROM general g, t
+    WHERE NOT (t.wrapup_by_room AND EXISTS (SELECT 1 FROM by_room b WHERE b.room = t.room))
+  )
   SELECT 0, 'never_forget', 'Moment you''ll never forget', false
   UNION ALL
   SELECT * FROM (
     SELECT (row_number() OVER (ORDER BY trip_private.schedule_hash(p_trip::text || q.key)))::int, q.key, q.question, q.key = 'emojis'
-    FROM (VALUES ('emojis', 'Your trip in 3 emojis'), ('best_bite', 'Best bite'), ('song', 'Song of the trip'),
-                 ('learned', 'Something new you learned'), ('funniest', 'Funniest moment in 5 words'),
-                 ('again', 'One thing you''d do again tomorrow')) q(key, question)
-    ORDER BY 1 LIMIT 2) pool
+    FROM pool q
+    ORDER BY 1 LIMIT 2) picked
   ORDER BY 1
 $$;
 
@@ -16917,6 +18000,38 @@ CREATE TABLE public.airport_claims (
     guess text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT airport_claims_mission_check CHECK (((mission >= 0) AND (mission <= 4)))
+);
+
+
+--
+-- Name: answer_card_answers; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.answer_card_answers (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    trip_id uuid NOT NULL,
+    schedule_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    day date NOT NULL,
+    prompt text NOT NULL,
+    body text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT answer_card_answers_body_check CHECK (((char_length(body) >= 1) AND (char_length(body) <= 280)))
+);
+
+
+--
+-- Name: answer_card_reactions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.answer_card_reactions (
+    answer_id uuid NOT NULL,
+    trip_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    emoji text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT answer_card_reactions_emoji_check CHECK ((emoji = ANY (ARRAY['heart'::text, 'laugh'::text])))
 );
 
 
@@ -17296,6 +18411,25 @@ CREATE TABLE public.cost_shares (
     CONSTRAINT cost_shares_report_note_check CHECK (((report_note IS NULL) OR (char_length(report_note) <= 120))),
     CONSTRAINT cost_shares_reported_cents_check CHECK (((reported_cents IS NULL) OR (reported_cents > 0))),
     CONSTRAINT cost_shares_share_cents_check CHECK ((share_cents >= 0))
+);
+
+
+--
+-- Name: crown_ties; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.crown_ties (
+    trip_id uuid NOT NULL,
+    season text NOT NULL,
+    contenders uuid[] NOT NULL,
+    points integer NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    winner_id uuid,
+    decided_by uuid,
+    decided_at timestamp with time zone,
+    CONSTRAINT crown_ties_check CHECK (((winner_id IS NULL) OR (winner_id = ANY (contenders)))),
+    CONSTRAINT crown_ties_contenders_check CHECK ((cardinality(contenders) >= 2)),
+    CONSTRAINT crown_ties_season_check CHECK ((season = ANY (ARRAY['preflight'::text, 'trip_season'::text])))
 );
 
 
@@ -19015,6 +20149,24 @@ CREATE TABLE public.stamp_settings (
 
 
 --
+-- Name: teach_it_entries; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.teach_it_entries (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    trip_id uuid NOT NULL,
+    schedule_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    day date NOT NULL,
+    prompt text NOT NULL,
+    body text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT teach_it_entries_body_check CHECK (((char_length(body) >= 1) AND (char_length(body) <= 280)))
+);
+
+
+--
 -- Name: trip_adult_activities; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -19374,7 +20526,7 @@ CREATE TABLE public.trip_schedule (
     variant text,
     shared boolean DEFAULT false NOT NULL,
     settled_at timestamp with time zone,
-    CONSTRAINT trip_schedule_kind_check CHECK ((kind = ANY (ARRAY['phase'::text, 'call_night'::text, 'crowning'::text, 'daily_discovery'::text, 'daily_card'::text, 'sealed_quest'::text, 'showcase'::text, 'airport_mission'::text, 'home_mission'::text, 'surprise_drop'::text, 'trip_quest'::text, 'ws_quest'::text, 'journal_prompt'::text]))),
+    CONSTRAINT trip_schedule_kind_check CHECK ((kind = ANY (ARRAY['phase'::text, 'call_night'::text, 'crowning'::text, 'daily_discovery'::text, 'daily_card'::text, 'sealed_quest'::text, 'showcase'::text, 'airport_mission'::text, 'home_mission'::text, 'surprise_drop'::text, 'trip_quest'::text, 'ws_quest'::text, 'journal_prompt'::text, 'learn_card'::text, 'answer_card'::text, 'ws_quick'::text]))),
     CONSTRAINT trip_schedule_text_safe CHECK (trip_private.content_text_safe(tailored_text))
 );
 
@@ -19653,6 +20805,22 @@ CREATE TABLE public.wrapup_answers (
 
 
 --
+-- Name: ws_day_ratings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ws_day_ratings (
+    schedule_id uuid NOT NULL,
+    trip_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    day date NOT NULL,
+    rating smallint NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT ws_day_ratings_rating_check CHECK (((rating >= 1) AND (rating <= 5)))
+);
+
+
+--
 -- Name: ai_guard_log; Type: TABLE; Schema: trip_private; Owner: -
 --
 
@@ -19715,6 +20883,36 @@ ALTER SEQUENCE trip_private.code_attempts_id_seq OWNED BY trip_private.code_atte
 
 
 --
+-- Name: content_gen_runs; Type: TABLE; Schema: trip_private; Owner: -
+--
+
+CREATE TABLE trip_private.content_gen_runs (
+    key text NOT NULL,
+    kind text NOT NULL,
+    trip_id uuid,
+    requested_by uuid,
+    status text DEFAULT 'running'::text NOT NULL,
+    reason text,
+    usage_id uuid,
+    added integer DEFAULT 0 NOT NULL,
+    duplicates integer DEFAULT 0 NOT NULL,
+    rejected integer DEFAULT 0 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    finished_at timestamp with time zone,
+    CONSTRAINT content_gen_runs_key_check CHECK (((length(key) >= 8) AND (length(key) <= 200))),
+    CONSTRAINT content_gen_runs_reason_check CHECK ((reason = ANY (ARRAY['unavailable'::text, 'budget'::text, 'timeout'::text, 'error'::text, 'invalid'::text, 'archived'::text]))),
+    CONSTRAINT content_gen_runs_status_check CHECK ((status = ANY (ARRAY['running'::text, 'done'::text, 'fallback'::text])))
+);
+
+
+--
+-- Name: TABLE content_gen_runs; Type: COMMENT; Schema: trip_private; Owner: -
+--
+
+COMMENT ON TABLE trip_private.content_gen_runs IS 'One row per AI content generation request (C4). The key makes retries and concurrent top-ups no-ops; holds no player text.';
+
+
+--
 -- Name: cron_endpoints; Type: TABLE; Schema: trip_private; Owner: -
 --
 
@@ -19734,6 +20932,16 @@ CREATE TABLE trip_private.cron_keys (
     name text NOT NULL,
     key text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: culture_postcard_hearts; Type: TABLE; Schema: trip_private; Owner: -
+--
+
+CREATE TABLE trip_private.culture_postcard_hearts (
+    trip_id uuid NOT NULL,
+    user_id uuid NOT NULL
 );
 
 
@@ -20049,6 +21257,30 @@ ALTER TABLE ONLY public.airport_claims
 
 
 --
+-- Name: answer_card_answers answer_card_answers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.answer_card_answers
+    ADD CONSTRAINT answer_card_answers_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: answer_card_answers answer_card_answers_schedule_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.answer_card_answers
+    ADD CONSTRAINT answer_card_answers_schedule_id_key UNIQUE (schedule_id);
+
+
+--
+-- Name: answer_card_reactions answer_card_reactions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.answer_card_reactions
+    ADD CONSTRAINT answer_card_reactions_pkey PRIMARY KEY (answer_id, user_id);
+
+
+--
 -- Name: app_admins app_admins_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -20278,6 +21510,14 @@ ALTER TABLE ONLY public.cost_notes
 
 ALTER TABLE ONLY public.cost_shares
     ADD CONSTRAINT cost_shares_pkey PRIMARY KEY (item_id, user_id);
+
+
+--
+-- Name: crown_ties crown_ties_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.crown_ties
+    ADD CONSTRAINT crown_ties_pkey PRIMARY KEY (trip_id, season);
 
 
 --
@@ -21185,6 +22425,22 @@ ALTER TABLE ONLY public.stamp_settings
 
 
 --
+-- Name: teach_it_entries teach_it_entries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.teach_it_entries
+    ADD CONSTRAINT teach_it_entries_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: teach_it_entries teach_it_entries_schedule_id_user_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.teach_it_entries
+    ADD CONSTRAINT teach_it_entries_schedule_id_user_id_key UNIQUE (schedule_id, user_id);
+
+
+--
 -- Name: trip_adult_activities trip_adult_activities_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -21561,6 +22817,14 @@ ALTER TABLE ONLY public.wrapup_answers
 
 
 --
+-- Name: ws_day_ratings ws_day_ratings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ws_day_ratings
+    ADD CONSTRAINT ws_day_ratings_pkey PRIMARY KEY (schedule_id);
+
+
+--
 -- Name: ai_guard_log ai_guard_log_pkey; Type: CONSTRAINT; Schema: trip_private; Owner: -
 --
 
@@ -21577,6 +22841,14 @@ ALTER TABLE ONLY trip_private.code_attempts
 
 
 --
+-- Name: content_gen_runs content_gen_runs_pkey; Type: CONSTRAINT; Schema: trip_private; Owner: -
+--
+
+ALTER TABLE ONLY trip_private.content_gen_runs
+    ADD CONSTRAINT content_gen_runs_pkey PRIMARY KEY (key);
+
+
+--
 -- Name: cron_endpoints cron_endpoints_pkey; Type: CONSTRAINT; Schema: trip_private; Owner: -
 --
 
@@ -21590,6 +22862,14 @@ ALTER TABLE ONLY trip_private.cron_endpoints
 
 ALTER TABLE ONLY trip_private.cron_keys
     ADD CONSTRAINT cron_keys_pkey PRIMARY KEY (name);
+
+
+--
+-- Name: culture_postcard_hearts culture_postcard_hearts_pkey; Type: CONSTRAINT; Schema: trip_private; Owner: -
+--
+
+ALTER TABLE ONLY trip_private.culture_postcard_hearts
+    ADD CONSTRAINT culture_postcard_hearts_pkey PRIMARY KEY (trip_id, user_id);
 
 
 --
@@ -21714,6 +22994,13 @@ CREATE INDEX ai_usage_trip_credits ON public.ai_usage USING btree (trip_id) WHER
 --
 
 CREATE INDEX ai_usage_user_created_idx ON public.ai_usage USING btree (user_id, created_at);
+
+
+--
+-- Name: answer_card_answers_day; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX answer_card_answers_day ON public.answer_card_answers USING btree (trip_id, day);
 
 
 --
@@ -21976,6 +23263,13 @@ CREATE UNIQUE INDEX season_quests_night_unique ON public.season_quests USING btr
 
 
 --
+-- Name: teach_it_entries_day; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX teach_it_entries_day ON public.teach_it_entries USING btree (trip_id, day);
+
+
+--
 -- Name: trip_invites_trip_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -21997,6 +23291,13 @@ CREATE INDEX trip_role_changes_trip_id_created_at_idx ON public.trip_role_change
 
 
 --
+-- Name: trip_schedule_answer_unsettled; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX trip_schedule_answer_unsettled ON public.trip_schedule USING btree (closes_at) WHERE ((kind = 'answer_card'::text) AND (settled_at IS NULL));
+
+
+--
 -- Name: trip_schedule_trip_opens_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -22011,10 +23312,31 @@ CREATE INDEX window_guide_items_trip ON public.window_guide_items USING btree (t
 
 
 --
+-- Name: ws_day_ratings_trip; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ws_day_ratings_trip ON public.ws_day_ratings USING btree (trip_id, user_id);
+
+
+--
 -- Name: code_attempts_user_time; Type: INDEX; Schema: trip_private; Owner: -
 --
 
 CREATE INDEX code_attempts_user_time ON trip_private.code_attempts USING btree (user_id, created_at);
+
+
+--
+-- Name: content_gen_runs_trip_idx; Type: INDEX; Schema: trip_private; Owner: -
+--
+
+CREATE INDEX content_gen_runs_trip_idx ON trip_private.content_gen_runs USING btree (trip_id, kind, created_at);
+
+
+--
+-- Name: culture_postcard_hearts_user_idx; Type: INDEX; Schema: trip_private; Owner: -
+--
+
+CREATE INDEX culture_postcard_hearts_user_idx ON trip_private.culture_postcard_hearts USING btree (user_id);
 
 
 --
@@ -22064,6 +23386,20 @@ CREATE TRIGGER ai_credit_purchases_archive_guard BEFORE INSERT OR UPDATE ON publ
 --
 
 CREATE TRIGGER airport_claims_archive_guard BEFORE INSERT OR UPDATE ON public.airport_claims FOR EACH ROW EXECUTE FUNCTION trip_private.guard_archived_trip();
+
+
+--
+-- Name: answer_card_answers answer_card_answers_archive_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER answer_card_answers_archive_guard BEFORE INSERT OR UPDATE ON public.answer_card_answers FOR EACH ROW EXECUTE FUNCTION trip_private.guard_archived_trip();
+
+
+--
+-- Name: answer_card_reactions answer_card_reactions_archive_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER answer_card_reactions_archive_guard BEFORE INSERT OR UPDATE ON public.answer_card_reactions FOR EACH ROW EXECUTE FUNCTION trip_private.guard_archived_trip();
 
 
 --
@@ -22169,6 +23505,13 @@ CREATE TRIGGER cost_shares_archive_guard BEFORE INSERT OR UPDATE ON public.cost_
 --
 
 CREATE TRIGGER cost_shares_updated BEFORE UPDATE ON public.cost_shares FOR EACH ROW EXECUTE FUNCTION public.set_trip_updated_at();
+
+
+--
+-- Name: crown_ties crown_ties_archive_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER crown_ties_archive_guard BEFORE INSERT OR UPDATE ON public.crown_ties FOR EACH ROW EXECUTE FUNCTION trip_private.guard_archived_trip();
 
 
 --
@@ -23180,6 +24523,13 @@ CREATE TRIGGER sync_profile_to_cards AFTER INSERT OR UPDATE ON public.player_pro
 
 
 --
+-- Name: teach_it_entries teach_it_entries_archive_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER teach_it_entries_archive_guard BEFORE INSERT OR UPDATE ON public.teach_it_entries FOR EACH ROW EXECUTE FUNCTION trip_private.guard_archived_trip();
+
+
+--
 -- Name: trip_adult_activities trip_adult_activities_archive_guard; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -23537,6 +24887,13 @@ CREATE TRIGGER wrapup_answers_archive_guard BEFORE INSERT OR UPDATE ON public.wr
 
 
 --
+-- Name: ws_day_ratings ws_day_ratings_archive_guard; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER ws_day_ratings_archive_guard BEFORE INSERT OR UPDATE ON public.ws_day_ratings FOR EACH ROW EXECUTE FUNCTION trip_private.guard_archived_trip();
+
+
+--
 -- Name: admin_actions admin_actions_target_content_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -23574,6 +24931,54 @@ ALTER TABLE ONLY public.ai_usage
 
 ALTER TABLE ONLY public.airport_claims
     ADD CONSTRAINT airport_claims_trip_id_fkey FOREIGN KEY (trip_id) REFERENCES public.trips(id) ON DELETE CASCADE;
+
+
+--
+-- Name: answer_card_answers answer_card_answers_schedule_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.answer_card_answers
+    ADD CONSTRAINT answer_card_answers_schedule_id_fkey FOREIGN KEY (schedule_id) REFERENCES public.trip_schedule(id) ON DELETE CASCADE;
+
+
+--
+-- Name: answer_card_answers answer_card_answers_trip_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.answer_card_answers
+    ADD CONSTRAINT answer_card_answers_trip_id_fkey FOREIGN KEY (trip_id) REFERENCES public.trips(id) ON DELETE CASCADE;
+
+
+--
+-- Name: answer_card_answers answer_card_answers_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.answer_card_answers
+    ADD CONSTRAINT answer_card_answers_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: answer_card_reactions answer_card_reactions_answer_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.answer_card_reactions
+    ADD CONSTRAINT answer_card_reactions_answer_id_fkey FOREIGN KEY (answer_id) REFERENCES public.answer_card_answers(id) ON DELETE CASCADE;
+
+
+--
+-- Name: answer_card_reactions answer_card_reactions_trip_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.answer_card_reactions
+    ADD CONSTRAINT answer_card_reactions_trip_id_fkey FOREIGN KEY (trip_id) REFERENCES public.trips(id) ON DELETE CASCADE;
+
+
+--
+-- Name: answer_card_reactions answer_card_reactions_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.answer_card_reactions
+    ADD CONSTRAINT answer_card_reactions_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 
 
 --
@@ -23758,6 +25163,14 @@ ALTER TABLE ONLY public.cost_shares
 
 ALTER TABLE ONLY public.cost_shares
     ADD CONSTRAINT cost_shares_trip_id_fkey FOREIGN KEY (trip_id) REFERENCES public.trips(id) ON DELETE CASCADE;
+
+
+--
+-- Name: crown_ties crown_ties_trip_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.crown_ties
+    ADD CONSTRAINT crown_ties_trip_id_fkey FOREIGN KEY (trip_id) REFERENCES public.trips(id) ON DELETE CASCADE;
 
 
 --
@@ -24665,6 +26078,30 @@ ALTER TABLE ONLY public.stamp_settings
 
 
 --
+-- Name: teach_it_entries teach_it_entries_schedule_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.teach_it_entries
+    ADD CONSTRAINT teach_it_entries_schedule_id_fkey FOREIGN KEY (schedule_id) REFERENCES public.trip_schedule(id) ON DELETE CASCADE;
+
+
+--
+-- Name: teach_it_entries teach_it_entries_trip_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.teach_it_entries
+    ADD CONSTRAINT teach_it_entries_trip_id_fkey FOREIGN KEY (trip_id) REFERENCES public.trips(id) ON DELETE CASCADE;
+
+
+--
+-- Name: teach_it_entries teach_it_entries_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.teach_it_entries
+    ADD CONSTRAINT teach_it_entries_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
 -- Name: trip_adult_activities trip_adult_activities_trip_id_day_date_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -24982,6 +26419,62 @@ ALTER TABLE ONLY public.window_guide_items
 
 ALTER TABLE ONLY public.wrapup_answers
     ADD CONSTRAINT wrapup_answers_trip_id_fkey FOREIGN KEY (trip_id) REFERENCES public.trips(id) ON DELETE CASCADE;
+
+
+--
+-- Name: ws_day_ratings ws_day_ratings_schedule_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ws_day_ratings
+    ADD CONSTRAINT ws_day_ratings_schedule_id_fkey FOREIGN KEY (schedule_id) REFERENCES public.trip_schedule(id) ON DELETE CASCADE;
+
+
+--
+-- Name: ws_day_ratings ws_day_ratings_trip_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ws_day_ratings
+    ADD CONSTRAINT ws_day_ratings_trip_id_fkey FOREIGN KEY (trip_id) REFERENCES public.trips(id) ON DELETE CASCADE;
+
+
+--
+-- Name: ws_day_ratings ws_day_ratings_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ws_day_ratings
+    ADD CONSTRAINT ws_day_ratings_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+
+--
+-- Name: content_gen_runs content_gen_runs_requested_by_fkey; Type: FK CONSTRAINT; Schema: trip_private; Owner: -
+--
+
+ALTER TABLE ONLY trip_private.content_gen_runs
+    ADD CONSTRAINT content_gen_runs_requested_by_fkey FOREIGN KEY (requested_by) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+
+--
+-- Name: content_gen_runs content_gen_runs_trip_id_fkey; Type: FK CONSTRAINT; Schema: trip_private; Owner: -
+--
+
+ALTER TABLE ONLY trip_private.content_gen_runs
+    ADD CONSTRAINT content_gen_runs_trip_id_fkey FOREIGN KEY (trip_id) REFERENCES public.trips(id) ON DELETE CASCADE;
+
+
+--
+-- Name: culture_postcard_hearts culture_postcard_hearts_trip_id_fkey; Type: FK CONSTRAINT; Schema: trip_private; Owner: -
+--
+
+ALTER TABLE ONLY trip_private.culture_postcard_hearts
+    ADD CONSTRAINT culture_postcard_hearts_trip_id_fkey FOREIGN KEY (trip_id) REFERENCES public.trip_guides(trip_id) ON DELETE CASCADE;
+
+
+--
+-- Name: culture_postcard_hearts culture_postcard_hearts_user_id_fkey; Type: FK CONSTRAINT; Schema: trip_private; Owner: -
+--
+
+ALTER TABLE ONLY trip_private.culture_postcard_hearts
+    ADD CONSTRAINT culture_postcard_hearts_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 
 
 --
@@ -26083,6 +27576,18 @@ ALTER TABLE public.ai_usage ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.airport_claims ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: answer_card_answers; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.answer_card_answers ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: answer_card_reactions; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.answer_card_reactions ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: app_admins; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -26225,6 +27730,12 @@ ALTER TABLE public.cost_notes ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.cost_shares ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: crown_ties; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.crown_ties ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: cultural_inspirations; Type: ROW SECURITY; Schema: public; Owner: -
@@ -26596,6 +28107,13 @@ ALTER TABLE public.live_votes ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY "members read call nights" ON public.call_nights FOR SELECT TO authenticated USING (trip_private.is_trip_member(trip_id, auth.uid()));
+
+
+--
+-- Name: crown_ties members read crown ties; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY "members read crown ties" ON public.crown_ties FOR SELECT TO authenticated USING (trip_private.is_trip_member(trip_id, auth.uid()));
 
 
 --
@@ -27133,6 +28651,12 @@ ALTER TABLE public.song_discs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.stamp_settings ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: teach_it_entries; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.teach_it_entries ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: trip_adult_activities; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -27374,11 +28898,23 @@ ALTER TABLE public.window_guide_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.wrapup_answers ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: ws_day_ratings; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ws_day_ratings ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: trip_join_grants No direct access to join grants; Type: POLICY; Schema: trip_private; Owner: -
 --
 
 CREATE POLICY "No direct access to join grants" ON trip_private.trip_join_grants USING (false) WITH CHECK (false);
 
+
+--
+-- Name: culture_postcard_hearts; Type: ROW SECURITY; Schema: trip_private; Owner: -
+--
+
+ALTER TABLE trip_private.culture_postcard_hearts ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: join_declines; Type: ROW SECURITY; Schema: trip_private; Owner: -
@@ -27576,6 +29112,15 @@ GRANT ALL ON FUNCTION public.ai_guard_report() TO service_role;
 
 REVOKE ALL ON FUNCTION public.ai_reserve_server(p_kind text, p_trip uuid, p_user uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.ai_reserve_server(p_kind text, p_trip uuid, p_user uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION answer_board(p_trip uuid, p_day date); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.answer_board(p_trip uuid, p_day date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.answer_board(p_trip uuid, p_day date) TO authenticated;
+GRANT ALL ON FUNCTION public.answer_board(p_trip uuid, p_day date) TO service_role;
 
 
 --
@@ -27884,6 +29429,15 @@ GRANT ALL ON FUNCTION public.confirm_cost_payment(p_item uuid, p_user uuid, p_pa
 
 
 --
+-- Name: FUNCTION confirm_crown_tie(p_trip uuid, p_season text, p_winner uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.confirm_crown_tie(p_trip uuid, p_season text, p_winner uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.confirm_crown_tie(p_trip uuid, p_season text, p_winner uuid) TO authenticated;
+GRANT ALL ON FUNCTION public.confirm_crown_tie(p_trip uuid, p_season text, p_winner uuid) TO service_role;
+
+
+--
 -- Name: FUNCTION confirm_departure(p_trip uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -27907,6 +29461,30 @@ GRANT ALL ON FUNCTION public.confirm_game_nights(p_trip uuid, p_option integer) 
 REVOKE ALL ON FUNCTION public.content_feedback_summary() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.content_feedback_summary() TO authenticated;
 GRANT ALL ON FUNCTION public.content_feedback_summary() TO service_role;
+
+
+--
+-- Name: FUNCTION content_gen_begin(p_key text, p_kind text, p_trip uuid, p_user uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.content_gen_begin(p_key text, p_kind text, p_trip uuid, p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.content_gen_begin(p_key text, p_kind text, p_trip uuid, p_user uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION content_gen_end(p_key text, p_status text, p_reason text, p_usage uuid, p_rejected integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.content_gen_end(p_key text, p_status text, p_reason text, p_usage uuid, p_rejected integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.content_gen_end(p_key text, p_status text, p_reason text, p_usage uuid, p_rejected integer) TO service_role;
+
+
+--
+-- Name: FUNCTION content_gen_needs(p_trip uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.content_gen_needs(p_trip uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.content_gen_needs(p_trip uuid) TO service_role;
 
 
 --
@@ -28481,6 +30059,15 @@ GRANT ALL ON FUNCTION public.guide_review(p_item uuid, p_action text) TO service
 
 
 --
+-- Name: FUNCTION heart_culture_postcard(p_token text, p_heart boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.heart_culture_postcard(p_token text, p_heart boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.heart_culture_postcard(p_token text, p_heart boolean) TO service_role;
+GRANT ALL ON FUNCTION public.heart_culture_postcard(p_token text, p_heart boolean) TO authenticated;
+
+
+--
 -- Name: FUNCTION heart_photo(p_trip uuid, p_proof uuid, p_on boolean); Type: ACL; Schema: public; Owner: -
 --
 
@@ -28917,6 +30504,15 @@ GRANT ALL ON FUNCTION public.my_credits(p_trip uuid) TO service_role;
 
 
 --
+-- Name: FUNCTION my_culture_postcard_heart(p_token text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_culture_postcard_heart(p_token text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_culture_postcard_heart(p_token text) TO service_role;
+GRANT ALL ON FUNCTION public.my_culture_postcard_heart(p_token text) TO authenticated;
+
+
+--
 -- Name: FUNCTION my_join_declines(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -29031,6 +30627,15 @@ GRANT ALL ON FUNCTION public.my_unlocked_trips() TO service_role;
 REVOKE ALL ON FUNCTION public.my_waiting_trips() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_waiting_trips() TO authenticated;
 GRANT ALL ON FUNCTION public.my_waiting_trips() TO service_role;
+
+
+--
+-- Name: FUNCTION my_ws_ratings(p_trip uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.my_ws_ratings(p_trip uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.my_ws_ratings(p_trip uuid) TO authenticated;
+GRANT ALL ON FUNCTION public.my_ws_ratings(p_trip uuid) TO service_role;
 
 
 --
@@ -29224,6 +30829,15 @@ GRANT ALL ON FUNCTION public.player_profile(p_user uuid, p_trip uuid) TO authent
 
 
 --
+-- Name: FUNCTION post_answer_card(p_item uuid, p_body text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.post_answer_card(p_item uuid, p_body text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_answer_card(p_item uuid, p_body text) TO authenticated;
+GRANT ALL ON FUNCTION public.post_answer_card(p_item uuid, p_body text) TO service_role;
+
+
+--
 -- Name: FUNCTION post_game_night_poll(p_trip uuid, p_options jsonb); Type: ACL; Schema: public; Owner: -
 --
 
@@ -29254,6 +30868,15 @@ GRANT ALL ON FUNCTION public.post_photo(p_trip uuid, p_date date, p_photo text) 
 
 REVOKE ALL ON FUNCTION public.post_quest(p_trip uuid, p_date date, p_quest integer, p_photo text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.post_quest(p_trip uuid, p_date date, p_quest integer, p_photo text) TO service_role;
+
+
+--
+-- Name: FUNCTION post_teach_it(p_item uuid, p_body text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.post_teach_it(p_item uuid, p_body text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.post_teach_it(p_item uuid, p_body text) TO authenticated;
+GRANT ALL ON FUNCTION public.post_teach_it(p_item uuid, p_body text) TO service_role;
 
 
 --
@@ -29428,6 +31051,24 @@ GRANT ALL ON FUNCTION public.quick_vote_totals(p_vote uuid) TO service_role;
 REVOKE ALL ON FUNCTION public.rate_content(p_trip uuid, p_kind text, p_key text, p_text text, p_vote integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.rate_content(p_trip uuid, p_kind text, p_key text, p_text text, p_vote integer) TO authenticated;
 GRANT ALL ON FUNCTION public.rate_content(p_trip uuid, p_kind text, p_key text, p_text text, p_vote integer) TO service_role;
+
+
+--
+-- Name: FUNCTION rate_ws_day(p_item uuid, p_rating integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.rate_ws_day(p_item uuid, p_rating integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rate_ws_day(p_item uuid, p_rating integer) TO authenticated;
+GRANT ALL ON FUNCTION public.rate_ws_day(p_item uuid, p_rating integer) TO service_role;
+
+
+--
+-- Name: FUNCTION react_answer(p_answer uuid, p_emoji text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.react_answer(p_answer uuid, p_emoji text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.react_answer(p_answer uuid, p_emoji text) TO authenticated;
+GRANT ALL ON FUNCTION public.react_answer(p_answer uuid, p_emoji text) TO service_role;
 
 
 --
@@ -29656,6 +31297,14 @@ GRANT ALL ON FUNCTION public.save_cost_item(p_trip uuid, p_item uuid, p_title te
 
 REVOKE ALL ON FUNCTION public.save_game_scores(p_trip uuid, p_week integer, p_rows jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.save_game_scores(p_trip uuid, p_week integer, p_rows jsonb) TO service_role;
+
+
+--
+-- Name: FUNCTION save_generated_content(p_key text, p_items jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.save_generated_content(p_key text, p_items jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.save_generated_content(p_key text, p_items jsonb) TO service_role;
 
 
 --
@@ -30433,6 +32082,15 @@ GRANT ALL ON FUNCTION public.take_over_captain(p_trip uuid) TO service_role;
 
 
 --
+-- Name: FUNCTION teach_it_board(p_trip uuid, p_day date); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.teach_it_board(p_trip uuid, p_day date) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.teach_it_board(p_trip uuid, p_day date) TO authenticated;
+GRANT ALL ON FUNCTION public.teach_it_board(p_trip uuid, p_day date) TO service_role;
+
+
+--
 -- Name: FUNCTION team_capacities(p_trip uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -30712,6 +32370,15 @@ GRANT ALL ON FUNCTION public.welcome_copy() TO anon;
 
 
 --
+-- Name: FUNCTION world_map(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.world_map() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.world_map() TO service_role;
+GRANT ALL ON FUNCTION public.world_map() TO authenticated;
+
+
+--
 -- Name: FUNCTION wrapup_board(p_trip uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -30939,6 +32606,15 @@ GRANT ALL ON FUNCTION trip_private.ai_gate(p_kind text, p_trip uuid, p_user uuid
 
 REVOKE ALL ON FUNCTION trip_private.ai_guard_report() FROM PUBLIC;
 GRANT ALL ON FUNCTION trip_private.ai_guard_report() TO authenticated;
+
+
+--
+-- Name: FUNCTION answer_board(p_trip uuid, p_day date); Type: ACL; Schema: trip_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION trip_private.answer_board(p_trip uuid, p_day date) FROM PUBLIC;
+GRANT ALL ON FUNCTION trip_private.answer_board(p_trip uuid, p_day date) TO authenticated;
+GRANT ALL ON FUNCTION trip_private.answer_board(p_trip uuid, p_day date) TO service_role;
 
 
 --
@@ -31446,6 +33122,15 @@ GRANT ALL ON FUNCTION trip_private.confirm_cost_payment(p_item uuid, p_user uuid
 
 
 --
+-- Name: FUNCTION confirm_crown_tie(p_trip uuid, p_season text, p_winner uuid); Type: ACL; Schema: trip_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION trip_private.confirm_crown_tie(p_trip uuid, p_season text, p_winner uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION trip_private.confirm_crown_tie(p_trip uuid, p_season text, p_winner uuid) TO authenticated;
+GRANT ALL ON FUNCTION trip_private.confirm_crown_tie(p_trip uuid, p_season text, p_winner uuid) TO service_role;
+
+
+--
 -- Name: FUNCTION confirm_departure(p_trip uuid); Type: ACL; Schema: trip_private; Owner: -
 --
 
@@ -31472,11 +33157,44 @@ GRANT ALL ON FUNCTION trip_private.content_feedback_summary() TO authenticated;
 
 
 --
+-- Name: FUNCTION traveler_types(); Type: ACL; Schema: trip_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION trip_private.traveler_types() FROM PUBLIC;
+GRANT ALL ON FUNCTION trip_private.traveler_types() TO authenticated;
+GRANT ALL ON FUNCTION trip_private.traveler_types() TO service_role;
+
+
+--
 -- Name: TABLE trips; Type: ACL; Schema: public; Owner: -
 --
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.trips TO authenticated;
 GRANT ALL ON TABLE public.trips TO service_role;
+
+
+--
+-- Name: FUNCTION content_gen_begin(p_key text, p_kind text, p_trip uuid, p_user uuid); Type: ACL; Schema: trip_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION trip_private.content_gen_begin(p_key text, p_kind text, p_trip uuid, p_user uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION trip_private.content_gen_begin(p_key text, p_kind text, p_trip uuid, p_user uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION content_gen_end(p_key text, p_status text, p_reason text, p_usage uuid, p_rejected integer); Type: ACL; Schema: trip_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION trip_private.content_gen_end(p_key text, p_status text, p_reason text, p_usage uuid, p_rejected integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION trip_private.content_gen_end(p_key text, p_status text, p_reason text, p_usage uuid, p_rejected integer) TO service_role;
+
+
+--
+-- Name: FUNCTION content_gen_needs(p_trip uuid); Type: ACL; Schema: trip_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION trip_private.content_gen_needs(p_trip uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION trip_private.content_gen_needs(p_trip uuid) TO service_role;
 
 
 --
@@ -32212,6 +33930,13 @@ GRANT ALL ON FUNCTION trip_private.games_live(p_trip uuid) TO service_role;
 
 
 --
+-- Name: FUNCTION gen_kind_rooms(p_kind text); Type: ACL; Schema: trip_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION trip_private.gen_kind_rooms(p_kind text) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION guard_archived_trip(); Type: ACL; Schema: trip_private; Owner: -
 --
 
@@ -32278,6 +34003,14 @@ GRANT ALL ON FUNCTION trip_private.has_beta_access() TO service_role;
 
 REVOKE ALL ON FUNCTION trip_private.has_teen_member(p_trip uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION trip_private.has_teen_member(p_trip uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION heart_culture_postcard(p_token text, p_heart boolean); Type: ACL; Schema: trip_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION trip_private.heart_culture_postcard(p_token text, p_heart boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION trip_private.heart_culture_postcard(p_token text, p_heart boolean) TO authenticated;
 
 
 --
@@ -32622,6 +34355,14 @@ GRANT ALL ON FUNCTION trip_private.lab_jump(p_trip uuid, p_phase text) TO servic
 
 
 --
+-- Name: FUNCTION lab_move_itinerary(p_trip uuid, p_days integer); Type: ACL; Schema: trip_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION trip_private.lab_move_itinerary(p_trip uuid, p_days integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION trip_private.lab_move_itinerary(p_trip uuid, p_days integer) TO service_role;
+
+
+--
 -- Name: FUNCTION lab_r17(p_trip uuid, p_action text); Type: ACL; Schema: trip_private; Owner: -
 --
 
@@ -32645,6 +34386,14 @@ GRANT ALL ON FUNCTION trip_private.lab_role(p_trip uuid, p_role text) TO service
 REVOKE ALL ON FUNCTION trip_private.lab_shift(p_trip uuid, p_target text, p_day integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION trip_private.lab_shift(p_trip uuid, p_target text, p_day integer) TO authenticated;
 GRANT ALL ON FUNCTION trip_private.lab_shift(p_trip uuid, p_target text, p_day integer) TO service_role;
+
+
+--
+-- Name: FUNCTION lab_shift_date(p_item jsonb, p_days integer); Type: ACL; Schema: trip_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION trip_private.lab_shift_date(p_item jsonb, p_days integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION trip_private.lab_shift_date(p_item jsonb, p_days integer) TO service_role;
 
 
 --
@@ -32931,6 +34680,14 @@ GRANT ALL ON FUNCTION trip_private.my_bug_updates() TO service_role;
 
 
 --
+-- Name: FUNCTION my_culture_postcard_heart(p_token text); Type: ACL; Schema: trip_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION trip_private.my_culture_postcard_heart(p_token text) FROM PUBLIC;
+GRANT ALL ON FUNCTION trip_private.my_culture_postcard_heart(p_token text) TO authenticated;
+
+
+--
 -- Name: FUNCTION my_join_declines(); Type: ACL; Schema: trip_private; Owner: -
 --
 
@@ -33053,6 +34810,15 @@ GRANT ALL ON FUNCTION trip_private.my_unlocked_trips() TO service_role;
 REVOKE ALL ON FUNCTION trip_private.my_waiting_trips() FROM PUBLIC;
 GRANT ALL ON FUNCTION trip_private.my_waiting_trips() TO authenticated;
 GRANT ALL ON FUNCTION trip_private.my_waiting_trips() TO service_role;
+
+
+--
+-- Name: FUNCTION my_ws_ratings(p_trip uuid); Type: ACL; Schema: trip_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION trip_private.my_ws_ratings(p_trip uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION trip_private.my_ws_ratings(p_trip uuid) TO authenticated;
+GRANT ALL ON FUNCTION trip_private.my_ws_ratings(p_trip uuid) TO service_role;
 
 
 --
@@ -33286,10 +35052,10 @@ GRANT ALL ON FUNCTION trip_private.pick_at_home_song(p_activity uuid, p_user uui
 
 
 --
--- Name: FUNCTION pick_content(p_trip uuid, p_kind text, p_variant text, p_seed text); Type: ACL; Schema: trip_private; Owner: -
+-- Name: FUNCTION pick_content(p_trip uuid, p_kind text, p_variant text, p_seed text, p_user uuid); Type: ACL; Schema: trip_private; Owner: -
 --
 
-REVOKE ALL ON FUNCTION trip_private.pick_content(p_trip uuid, p_kind text, p_variant text, p_seed text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION trip_private.pick_content(p_trip uuid, p_kind text, p_variant text, p_seed text, p_user uuid) FROM PUBLIC;
 
 
 --
@@ -33402,6 +35168,15 @@ GRANT ALL ON FUNCTION trip_private.player_profile(p_user uuid, p_trip uuid) TO s
 
 
 --
+-- Name: FUNCTION post_answer_card(p_item uuid, p_body text); Type: ACL; Schema: trip_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION trip_private.post_answer_card(p_item uuid, p_body text) FROM PUBLIC;
+GRANT ALL ON FUNCTION trip_private.post_answer_card(p_item uuid, p_body text) TO authenticated;
+GRANT ALL ON FUNCTION trip_private.post_answer_card(p_item uuid, p_body text) TO service_role;
+
+
+--
 -- Name: FUNCTION post_game_night_poll(p_trip uuid, p_options jsonb); Type: ACL; Schema: trip_private; Owner: -
 --
 
@@ -33435,6 +35210,15 @@ GRANT ALL ON FUNCTION trip_private.post_photo(p_trip uuid, p_date date, p_photo 
 REVOKE ALL ON FUNCTION trip_private.post_quest(p_trip uuid, p_date date, p_quest integer, p_photo text) FROM PUBLIC;
 GRANT ALL ON FUNCTION trip_private.post_quest(p_trip uuid, p_date date, p_quest integer, p_photo text) TO authenticated;
 GRANT ALL ON FUNCTION trip_private.post_quest(p_trip uuid, p_date date, p_quest integer, p_photo text) TO service_role;
+
+
+--
+-- Name: FUNCTION post_teach_it(p_item uuid, p_body text); Type: ACL; Schema: trip_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION trip_private.post_teach_it(p_item uuid, p_body text) FROM PUBLIC;
+GRANT ALL ON FUNCTION trip_private.post_teach_it(p_item uuid, p_body text) TO authenticated;
+GRANT ALL ON FUNCTION trip_private.post_teach_it(p_item uuid, p_body text) TO service_role;
 
 
 --
@@ -33731,12 +35515,38 @@ REVOKE ALL ON FUNCTION trip_private.quiet_shift(p_at timestamp with time zone, p
 
 
 --
+-- Name: FUNCTION ranked_standings(p_trip uuid, p_season text, p_former boolean); Type: ACL; Schema: trip_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION trip_private.ranked_standings(p_trip uuid, p_season text, p_former boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION trip_private.ranked_standings(p_trip uuid, p_season text, p_former boolean) TO service_role;
+
+
+--
 -- Name: FUNCTION rate_content(p_trip uuid, p_kind text, p_key text, p_text text, p_vote integer); Type: ACL; Schema: trip_private; Owner: -
 --
 
 REVOKE ALL ON FUNCTION trip_private.rate_content(p_trip uuid, p_kind text, p_key text, p_text text, p_vote integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION trip_private.rate_content(p_trip uuid, p_kind text, p_key text, p_text text, p_vote integer) TO authenticated;
 GRANT ALL ON FUNCTION trip_private.rate_content(p_trip uuid, p_kind text, p_key text, p_text text, p_vote integer) TO service_role;
+
+
+--
+-- Name: FUNCTION rate_ws_day(p_item uuid, p_rating integer); Type: ACL; Schema: trip_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION trip_private.rate_ws_day(p_item uuid, p_rating integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION trip_private.rate_ws_day(p_item uuid, p_rating integer) TO authenticated;
+GRANT ALL ON FUNCTION trip_private.rate_ws_day(p_item uuid, p_rating integer) TO service_role;
+
+
+--
+-- Name: FUNCTION react_answer(p_answer uuid, p_emoji text); Type: ACL; Schema: trip_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION trip_private.react_answer(p_answer uuid, p_emoji text) FROM PUBLIC;
+GRANT ALL ON FUNCTION trip_private.react_answer(p_answer uuid, p_emoji text) TO authenticated;
+GRANT ALL ON FUNCTION trip_private.react_answer(p_answer uuid, p_emoji text) TO service_role;
 
 
 --
@@ -34080,6 +35890,14 @@ GRANT ALL ON FUNCTION trip_private.save_cost_item_wrap(p_trip uuid, p_item uuid,
 REVOKE ALL ON FUNCTION trip_private.save_game_scores(p_trip uuid, p_week integer, p_rows jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION trip_private.save_game_scores(p_trip uuid, p_week integer, p_rows jsonb) TO authenticated;
 GRANT ALL ON FUNCTION trip_private.save_game_scores(p_trip uuid, p_week integer, p_rows jsonb) TO service_role;
+
+
+--
+-- Name: FUNCTION save_generated_content(p_key text, p_items jsonb); Type: ACL; Schema: trip_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION trip_private.save_generated_content(p_key text, p_items jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION trip_private.save_generated_content(p_key text, p_items jsonb) TO service_role;
 
 
 --
@@ -34756,6 +36574,14 @@ GRANT ALL ON FUNCTION trip_private.set_window_prep(p_exp uuid, p_days integer) T
 
 
 --
+-- Name: FUNCTION settle_answer_cards(p_trip uuid); Type: ACL; Schema: trip_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION trip_private.settle_answer_cards(p_trip uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION trip_private.settle_answer_cards(p_trip uuid) TO service_role;
+
+
+--
 -- Name: FUNCTION settle_drops(); Type: ACL; Schema: trip_private; Owner: -
 --
 
@@ -35020,6 +36846,13 @@ GRANT ALL ON FUNCTION trip_private.sync_profile_to_cards() TO service_role;
 
 
 --
+-- Name: FUNCTION tailor_items(p_items text[], t public.trips); Type: ACL; Schema: trip_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION trip_private.tailor_items(p_items text[], t public.trips) FROM PUBLIC;
+
+
+--
 -- Name: FUNCTION take_over_captain(p_trip uuid); Type: ACL; Schema: trip_private; Owner: -
 --
 
@@ -35042,6 +36875,15 @@ GRANT ALL ON FUNCTION trip_private.takeoff_week(p_trip uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION trip_private.tally_live(p_session uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION trip_private.tally_live(p_session uuid) TO service_role;
+
+
+--
+-- Name: FUNCTION teach_it_board(p_trip uuid, p_day date); Type: ACL; Schema: trip_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION trip_private.teach_it_board(p_trip uuid, p_day date) FROM PUBLIC;
+GRANT ALL ON FUNCTION trip_private.teach_it_board(p_trip uuid, p_day date) TO authenticated;
+GRANT ALL ON FUNCTION trip_private.teach_it_board(p_trip uuid, p_day date) TO service_role;
 
 
 --
@@ -35391,6 +37233,15 @@ GRANT ALL ON FUNCTION trip_private.weekly_question_status(p_trip uuid) TO servic
 
 
 --
+-- Name: FUNCTION world_map(); Type: ACL; Schema: trip_private; Owner: -
+--
+
+REVOKE ALL ON FUNCTION trip_private.world_map() FROM PUBLIC;
+GRANT ALL ON FUNCTION trip_private.world_map() TO authenticated;
+GRANT ALL ON FUNCTION trip_private.world_map() TO service_role;
+
+
+--
 -- Name: FUNCTION wrapup_board(p_trip uuid); Type: ACL; Schema: trip_private; Owner: -
 --
 
@@ -35470,6 +37321,20 @@ GRANT ALL ON TABLE public.ai_usage TO service_role;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.airport_claims TO authenticated;
 GRANT ALL ON TABLE public.airport_claims TO service_role;
+
+
+--
+-- Name: TABLE answer_card_answers; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.answer_card_answers TO service_role;
+
+
+--
+-- Name: TABLE answer_card_reactions; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.answer_card_reactions TO service_role;
 
 
 --
@@ -35683,6 +37548,14 @@ GRANT ALL ON TABLE public.cost_notes TO service_role;
 
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.cost_shares TO authenticated;
 GRANT ALL ON TABLE public.cost_shares TO service_role;
+
+
+--
+-- Name: TABLE crown_ties; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.crown_ties TO service_role;
+GRANT SELECT ON TABLE public.crown_ties TO authenticated;
 
 
 --
@@ -36697,6 +38570,13 @@ GRANT ALL ON TABLE public.stamp_settings TO service_role;
 
 
 --
+-- Name: TABLE teach_it_entries; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.teach_it_entries TO service_role;
+
+
+--
 -- Name: TABLE trip_adult_activities; Type: ACL; Schema: public; Owner: -
 --
 
@@ -37185,6 +39065,13 @@ GRANT ALL ON TABLE public.window_guide_items TO service_role;
 
 GRANT ALL ON TABLE public.wrapup_answers TO service_role;
 GRANT SELECT ON TABLE public.wrapup_answers TO authenticated;
+
+
+--
+-- Name: TABLE ws_day_ratings; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.ws_day_ratings TO service_role;
 
 
 --

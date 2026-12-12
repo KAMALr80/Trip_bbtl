@@ -27,6 +27,7 @@ import {
 } from "./WizardScreens";
 import {
   nextStep,
+  offlineFriendLimit,
   prevStep,
   problem,
   stepsFor,
@@ -38,6 +39,7 @@ import {
 export type WizardSearch = {
   step?: Step | undefined;
   room?: RoomId | undefined;
+  country?: string | undefined;
   trip?: string | undefined;
 };
 
@@ -60,8 +62,16 @@ export function TripWizard({ search }: { search: WizardSearch }) {
     void loadDraft(user.id)
       .catch(() => null)
       .then((saved) => {
-        const fresh = search.room && saved?.room !== search.room;
-        setDraft(fresh || !saved ? { room: search.room, reached: 0 } : saved);
+        const fresh = (search.room && saved?.room !== search.room) || !!search.country;
+        setDraft(
+          fresh || !saved
+            ? {
+                room: search.room,
+                reached: 0,
+                ...(search.country ? { country: search.country, cultures: [search.country] } : {}),
+              }
+            : saved,
+        );
       });
   }, [user?.id]);
 
@@ -71,7 +81,9 @@ export function TripWizard({ search }: { search: WizardSearch }) {
     window.scrollTo({ top: 0 });
     void navigate({
       to: "/trips/new",
-      search: { ...search, ...extra, step: to } as never,
+      // `country` (from Home search) only seeds a fresh draft. Drop it once the wizard moves on:
+      // left in the URL, a refresh on a later screen would start over and lose the saved draft.
+      search: { ...search, country: undefined, ...extra, step: to } as never,
       replace,
     });
   };
@@ -195,7 +207,11 @@ export function TripWizard({ search }: { search: WizardSearch }) {
         {step === 3 && <PreflightScreen draft={draft} set={set} ctx={ctx} />}
         {step === 4 && <SeasonScreen draft={draft} set={set} ctx={ctx} />}
         {step === 5 && search.trip && (
-          <InviteScreen tripId={search.trip} mode={draft.playMode ?? "crew"} />
+          <InviteScreen
+            tripId={search.trip}
+            mode={draft.playMode ?? "crew"}
+            maxNames={offlineFriendLimit(draft.room)}
+          />
         )}
       </div>
 
@@ -236,8 +252,16 @@ export function TripWizard({ search }: { search: WizardSearch }) {
 }
 
 /** 5 · Invite: the code and Share for a crew, first names for off-app friends (kept on this
- * device only, R-006), nothing for solo. */
-function InviteScreen({ tripId, mode }: { tripId: string; mode: string }) {
+ * device only, R-006; up to the room's crew size with the Captain), nothing for solo. */
+function InviteScreen({
+  tripId,
+  mode,
+  maxNames,
+}: {
+  tripId: string;
+  mode: string;
+  maxNames: number;
+}) {
   const t = useT();
   const { user } = useAuth();
   const trips = useTrips(user?.id);
@@ -254,12 +278,15 @@ function InviteScreen({ tripId, mode }: { tripId: string; mode: string }) {
     return (
       <>
         <p className="text-muted-foreground">{t("setup.invite.offlineHint")}</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {t("setup.invite.offlineLimit", { count: maxNames, total: maxNames + 1 })}
+        </p>
         <form
           className="mt-4 flex gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             const n = typed.trim().slice(0, 30);
-            if (n && names.length < 10 && !names.includes(n)) keep([...names, n]);
+            if (n && names.length < maxNames && !names.includes(n)) keep([...names, n]);
             setTyped("");
           }}
         >
@@ -275,7 +302,7 @@ function InviteScreen({ tripId, mode }: { tripId: string; mode: string }) {
             type="submit"
             variant="outline"
             className="min-h-12"
-            disabled={!typed.trim() || names.length >= 10}
+            disabled={!typed.trim() || names.length >= maxNames}
           >
             <Plus /> {t("setup.invite.addName")}
           </Button>

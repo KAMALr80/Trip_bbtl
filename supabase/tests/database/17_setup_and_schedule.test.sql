@@ -36,9 +36,9 @@ SELECT is((SELECT room || '/' || play_mode || '/' || preflight_days FROM public.
 SELECT ok((SELECT join_code ~ '^[A-Z]{8}$' AND join_code_enabled FROM public.trips WHERE id = (SELECT id FROM ids WHERE k = 'trip')),
           'a trip code is made automatically (R-206)');
 SELECT lives_ok($$INSERT INTO ids SELECT 'window', public.create_trip_v2(pg_temp.setup('window_seat', 'solo'))$$, 'Window Seat solo');
-SELECT lives_ok($$INSERT INTO ids SELECT 'explore', public.create_trip_v2(pg_temp.setup('explore_culture', 'solo', 10, 3, 2, '{"focuses": ["food", "music"]}'))$$,
-                'Explore a Culture solo with two focuses (R-004, R-361)');
-SELECT lives_ok($$INSERT INTO ids SELECT 'show', public.create_trip_v2(pg_temp.setup('show_culture', 'offline', 10, 3, 0))$$, 'Show Your Culture off the app');
+SELECT lives_ok($$INSERT INTO ids SELECT 'explore', public.create_trip_v2(pg_temp.setup('explore_culture', 'crew', 10, 3, 2, '{"focuses": ["food", "music"]}'))$$,
+                'Explore a Culture crew with two focuses (R-361)');
+SELECT lives_ok($$INSERT INTO ids SELECT 'show', public.create_trip_v2(pg_temp.setup('show_culture', 'solo', 10, 3, 0))$$, 'Show Your Culture, just me');
 SELECT lives_ok($$INSERT INTO ids SELECT 'night', public.create_trip_v2(pg_temp.setup('game_night', 'offline', 0, 1, 0, '{"crowningAt": null}'))$$,
                 'a Game Night tonight, without a crowning night');
 SELECT is((SELECT trip_timezone FROM public.trips WHERE id = (SELECT id FROM ids WHERE k = 'explore')), 'UTC',
@@ -87,9 +87,15 @@ SELECT is((SELECT count(*)::int FROM public.trip_schedule s JOIN before b USING 
 UPDATE public.trips SET start_date = start_date + 1, end_date = end_date + 1 WHERE id = (SELECT id FROM ids WHERE k = 'trip');
 SELECT is((SELECT opens_at FROM public.trip_schedule WHERE trip_id = (SELECT id FROM ids WHERE k = 'trip') AND slot = 'takeoff'),
           ((current_date + 21)::timestamp AT TIME ZONE 'UTC'), 'moving the dates re-plans future items');
+-- A call night ahead needs its Pre-Flight (Dec 2026): Captain tools remove it first. It's set aside
+-- here and put back after, for the Captain tiles checks below.
+CREATE TEMP TABLE kept_nights AS SELECT * FROM public.call_nights WHERE trip_id = (SELECT id FROM ids WHERE k = 'trip');
+DELETE FROM public.call_nights WHERE trip_id = (SELECT id FROM ids WHERE k = 'trip');
 UPDATE public.trips SET preflight_skipped = true WHERE id = (SELECT id FROM ids WHERE k = 'trip');
 SELECT is((SELECT count(*)::int FROM public.trip_schedule WHERE trip_id = (SELECT id FROM ids WHERE k = 'trip') AND slot = 'preflight'), 0,
           'skipping Pre-Flight removes its marker');
+UPDATE public.trips SET preflight_skipped = false WHERE id = (SELECT id FROM ids WHERE k = 'trip');
+INSERT INTO public.call_nights SELECT * FROM kept_nights;
 SELECT is((SELECT season_scoring FROM public.trips WHERE id = (SELECT id FROM ids WHERE k = 'night')), false,
           'a Game Night never counts for boards or crowns (R-008)');
 SELECT is((SELECT count(*)::int FROM public.trip_schedule WHERE trip_id = (SELECT id FROM ids WHERE k = 'night') AND kind = 'phase'), 2,

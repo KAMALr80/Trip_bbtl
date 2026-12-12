@@ -1,6 +1,8 @@
 // Content library admin (M3-02): list the content items by kind / review state / text, and edit one
 // (wording, tags, reviewed + note, on/off). Admins only on the server; every save is logged. Items
 // are never deleted here; switching one off stops new deals.
+// C4 (Dec 2026): "Write drafts with AI" (ContentGenerator) saves pending drafts (source ai, off, not
+// reviewed); Approve switches one on and marks it reviewed, and only then can a trip be dealt it.
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -8,6 +10,8 @@ import { rpc } from "@/data/rpc";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { useT } from "@/i18n";
 import { friendlyError } from "@/lib/friendly-error";
+import { LAYERS, TASK_TYPES } from "@/lib/content-gen";
+import { ContentGenerator } from "./ContentGenerator";
 
 type Item = Database["public"]["Functions"]["admin_content_items"]["Returns"][number];
 
@@ -25,6 +29,9 @@ const KINDS = [
   "drop_photo",
   "trip_quest",
   "ws_quest",
+  "ws_quick",
+  "answer_card",
+  "teach_prompt",
   "journal_prompt",
   "wrapup_question",
   "flight_game",
@@ -58,6 +65,17 @@ export function ContentAdmin() {
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
   const [editing, setEditing] = useState<Item | null>(null);
+  const queryClient = useQueryClient();
+  const approve = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await rpc("admin_save_content_item", {
+        p_id: id,
+        p_patch: { reviewed: true, active: true },
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "content"] }),
+  });
   const filters = {
     p_kind: kind || null,
     p_query: search || null,
@@ -77,6 +95,16 @@ export function ContentAdmin() {
   return (
     <section className="mt-4" aria-label={t("contentAdmin.title")}>
       <p className="text-sm text-muted-foreground">{t("contentAdmin.intro")}</p>
+      <ContentGenerator
+        onDrafts={(draftKind) => {
+          // Show the new drafts: that kind, waiting for review, from the AI.
+          setKind(draftKind);
+          setReviewed("no");
+          setQ("ai");
+          setSearch("ai");
+          setOffset(0);
+        }}
+      />
       <div className="mt-3 grid grid-cols-2 gap-2">
         <label className="text-sm font-semibold">
           {t("contentAdmin.kind")}
@@ -137,18 +165,38 @@ export function ContentAdmin() {
         </p>
       )}
       {items.data?.length === 0 && <p className="mt-2 text-sm">{t("admin.none")}</p>}
+      {approve.error && (
+        <p role="alert" className="mt-2 text-sm text-destructive">
+          {friendlyError(approve.error)}
+        </p>
+      )}
       <ul className="mt-2 divide-y">
         {(items.data ?? []).map((x) => (
           <li key={x.id} className="flex items-center gap-2 py-2 text-sm">
             <span className="min-w-0 flex-1">
               <span className="block text-xs text-muted-foreground">
                 {x.kind} · {x.modes.join(", ")}
+                {x.source === "ai" ? ` · ${t("contentAdmin.aiDraftTag")}` : ""}
                 {x.reviewed ? ` · ${t("contentAdmin.reviewedTag")}` : ""}
                 {x.active ? "" : ` · ${t("contentAdmin.off")}`}
               </span>
               {x.title && <strong className="block">{x.title}</strong>}
               <span className="line-clamp-2">{x.body}</span>
+              {x.items.length > 0 && (
+                <span className="line-clamp-1 text-xs text-muted-foreground">
+                  {x.items.join(" · ")}
+                </span>
+              )}
             </span>
+            {x.source === "ai" && !x.reviewed && (
+              <Button
+                className="min-h-11"
+                disabled={approve.isPending}
+                onClick={() => approve.mutate(x.id)}
+              >
+                {t("contentAdmin.approve")}
+              </Button>
+            )}
             <Button variant="outline" className="min-h-11" onClick={() => setEditing(x)}>
               {t("contentAdmin.edit")}
             </Button>
@@ -203,6 +251,8 @@ function ContentEditor({ item, onDone }: { item: Item; onDone: () => void }) {
   const [active, setActive] = useState(item.active);
   const [reviewed, setReviewed] = useState(item.reviewed);
   const [note, setNote] = useState(item.review_note ?? "");
+  const [layer, setLayer] = useState(item.layer ?? "");
+  const [taskType, setTaskType] = useState(item.task_type ?? "");
 
   // Only the fields that changed go to the server (and into the log).
   const patch = (): { [key: string]: Json } => {
@@ -224,6 +274,8 @@ function ContentEditor({ item, onDone }: { item: Item; onDone: () => void }) {
       active,
       reviewed,
       review_note: note.trim() || null,
+      layer: layer || null,
+      task_type: taskType || null,
     };
     return Object.fromEntries(
       Object.entries(next).filter(
@@ -385,6 +437,28 @@ function ContentEditor({ item, onDone }: { item: Item; onDone: () => void }) {
         <label className="text-sm font-semibold">
           {t("contentAdmin.fields.vibe")}
           <input className={field} value={vibe} onChange={(e) => setVibe(e.target.value)} />
+        </label>
+        <label className="text-sm font-semibold">
+          {t("contentAdmin.fields.layer")}
+          <select className={field} value={layer} onChange={(e) => setLayer(e.target.value)}>
+            <option value="">—</option>
+            {LAYERS.map((l) => (
+              <option key={l} value={l}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm font-semibold">
+          {t("contentAdmin.fields.taskType")}
+          <select className={field} value={taskType} onChange={(e) => setTaskType(e.target.value)}>
+            <option value="">—</option>
+            {TASK_TYPES.map((x) => (
+              <option key={x} value={x}>
+                {x}
+              </option>
+            ))}
+          </select>
         </label>
         <label className="text-sm font-semibold">
           {t("contentAdmin.fields.minAge")}

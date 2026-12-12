@@ -15,6 +15,7 @@ export const liveKeys = {
   session: (tripId: string) => ["trip", tripId, "live"] as const,
   state: (sessionId: string) => ["live", sessionId] as const,
   crowns: (tripId: string) => ["trip", tripId, "crowns"] as const,
+  ties: (tripId: string) => ["trip", tripId, "crown-ties"] as const,
 };
 
 /** The trip's latest session (open, or the last one closed), if any. */
@@ -168,5 +169,40 @@ export function useSoloGoal(tripId: string, season: "preflight" | "trip_season",
     },
     enabled,
     staleTime: 300_000,
+  });
+}
+
+// ---------------------------------------------------------------- crown ties (Dec 2026 add-on, B3)
+// A shared top score waits for rock, paper, scissors at the game night; the Captain taps the winner.
+export type CrownTie = Tables<"crown_ties">;
+
+export function useCrownTies(tripId: string) {
+  return useQuery({
+    queryKey: liveKeys.ties(tripId),
+    queryFn: async () => {
+      const { data, error } = await supabase.from("crown_ties").select("*").eq("trip_id", tripId);
+      if (error) throw error;
+      return data ?? [];
+    },
+    staleTime: 30_000,
+  });
+}
+
+export function useConfirmCrownTie(tripId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ season, winner }: { season: string; winner: string }) => {
+      const { error } = await rpc("confirm_crown_tie", {
+        p_trip: tripId,
+        p_season: season,
+        p_winner: winner,
+      });
+      if (error) throw error;
+    },
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: liveKeys.ties(tripId) }),
+        queryClient.invalidateQueries({ queryKey: liveKeys.crowns(tripId) }),
+      ]),
   });
 }

@@ -80,7 +80,7 @@ SELECT is((SELECT count(*)::int FROM public.public_guide((SELECT t FROM tok))), 
 -- ---------------------------------------------------------------- solo at home (R-365)
 SELECT tests.create_user('solo', 30);
 INSERT INTO ids SELECT 'home', tests.create_trip(tests.user_id('solo'), 3, 3, 'a2c', 'UTC', NULL);
-UPDATE public.trips SET room = 'explore_culture', play_mode = 'solo', cultures = '{japan}', destination = 'Japan'
+UPDATE public.trips SET room = 'show_culture', play_mode = 'solo', cultures = '{japan}', destination = 'Japan'
 WHERE id = (SELECT id FROM ids WHERE k = 'home');
 SELECT is((SELECT count(*)::int FROM public.trip_schedule WHERE trip_id = (SELECT id FROM ids WHERE k = 'home') AND kind = 'journal_prompt'),
           3, 'a solo at-home room gets a showcase note each experience day');

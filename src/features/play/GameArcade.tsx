@@ -10,9 +10,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Clapperboard, Pause, Play, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-import { displayGameTitle, arcadeGameType, gameType } from "@/lib/display-game-title";
+import { displayGameTitle, arcadeGameType } from "@/lib/display-game-title";
 import { premadeAvatars, buddyAvatars } from "@/lib/player-cards";
 import { arcadeMix } from "@/lib/arcade-mix.functions";
+import { arcadeThemeMax } from "@/lib/arcade-theme";
 import { friendlyError } from "@/lib/friendly-error";
 import { useOffline } from "@/data/offline/status";
 import { t } from "@/i18n";
@@ -113,7 +114,8 @@ const demos = [
     title: "Bingo",
     prompt: "Find a color that reminds you of the place you're visiting.",
     art: bingoIcon,
-    rules: "Find the little moments around you and mark your squares.",
+    rules:
+      "Find the little moments around you and mark your squares. On a trip, Bingo also lands on Play as a Surprise Drop for the whole crew.",
     destination: "The discovery deck",
     tagline: "Eyes open, adventure on",
     accent: "blue",
@@ -130,7 +132,67 @@ const demos = [
     accent: "green",
     length: "2 min",
   },
+  // The games from the founder's docs that weren't here (founder review). Local prompts only.
+  {
+    icon: "🔥",
+    title: "Hot seat",
+    prompt: "One player takes the hot seat; everyone else asks the questions.",
+    art: truthsIcon,
+    rules: "One player answers rapid questions from the crew. Then swap seats.",
+    destination: "The spotlight seat",
+    tagline: "All eyes on row one",
+    accent: "orange",
+    length: "2 min",
+  },
+  {
+    icon: "🎭",
+    title: "Act it",
+    prompt: "Act it out without a word. The crew shouts guesses.",
+    art: drawIcon,
+    rules: "Act out the prompt with no words while your crew guesses.",
+    destination: "The silent stage",
+    tagline: "No talking past this gate",
+    accent: "blue",
+    length: "1 min",
+  },
+  {
+    icon: "🤔",
+    title: "Would you rather",
+    prompt: "Pick a side, then defend it in one sentence.",
+    art: voteIcon,
+    rules: "Everyone picks a side on three, then the minority defends their choice.",
+    destination: "The fork in the road",
+    tagline: "Two gates, one choice",
+    accent: "green",
+    length: "2 min",
+  },
+  {
+    icon: "🧠",
+    title: "Trivia",
+    prompt: "Read the question, shout your answer, then reveal it.",
+    art: cardIcon,
+    rules:
+      "Read the question out loud; first right answer gets the point. The answer is in brackets.",
+    destination: "The quiz lounge",
+    tagline: "Know before you go",
+    accent: "blue",
+    length: "2 min",
+  },
+  {
+    icon: "🎤",
+    title: "Sing-off",
+    prompt: "Take turns singing or humming a line on the theme. No lyrics in the app.",
+    art: songIcon,
+    rules: "Take turns with a song on the theme. Blank or repeat, and you sit out.",
+    destination: "The encore stage",
+    tagline: "Last voice standing wins",
+    accent: "orange",
+    length: "3 min",
+  },
 ] as const;
+/** Practice prompt pool for a game in the list above: 9 belongs to Mix It Up, so the newer games
+ * (from Hot seat on) use 10 and up (src/lib/practice-prompts.ts). */
+export const promptKey = (index: number) => (index >= 9 ? index + 1 : index);
 const passBuddies = [
   buddyAvatars[0],
   buddyAvatars[1],
@@ -377,7 +439,9 @@ export function BoardingPass({
               {displayGameTitle(title)}
             </h2>
             <span className="game-type-chip">
-              {gate >= 1 && gate <= 15 ? gameType(gate) : arcadeGameType(title)}
+              {/* The arcade's own tag for this game, as on the grid; the gate is only a card number, not a
+                  game-night catalog number (founder review: 30-Sec Draw said "Sing It"). */}
+              {arcadeGameType(title)}
             </span>
             <p className="text-xs font-bold mt-1">{tagline}</p>
           </div>
@@ -487,6 +551,7 @@ export function GameArcade({
     [mixError, setMixError] = useState(""),
     [mixBusy, setMixBusy] = useState(false),
     [creditTrip, setCreditTrip] = useState(activeTripId ?? trips[0]?.id ?? "");
+  const [mixTheme, setMixTheme] = useState("");
   const [mixUsed, setMixUsed] = useState(0);
   const [practiceOn, setPracticeOn] = useState(false); // hub Practice toggle: local prompts only, no AI tile
   const [practice, setPractice] = useState(() => shuffledPractice(0));
@@ -555,7 +620,9 @@ export function GameArcade({
     setMixBusy(true);
     setMixError("");
     try {
-      setMixed(await arcadeMix({ data: { tripId: creditTrip || null } }));
+      setMixed(
+        await arcadeMix({ data: { tripId: creditTrip || null, theme: mixTheme.trim() || null } }),
+      );
     } catch (e) {
       const m = (e as Error)?.message ?? "";
       if (m.includes("LEADER_ONLY") || m.includes("OUT_OF_CREDITS")) showOutOfCredits();
@@ -602,8 +669,13 @@ export function GameArcade({
     return (
       <OnePhoneNight
         games={demos
-          .slice(0, 7)
-          .map((d, index) => ({ index, title: d.title, art: d.art, icon: d.icon }))}
+          .map((d, index) => ({
+            index: promptKey(index),
+            title: d.title,
+            art: d.art,
+            icon: d.icon,
+          }))
+          .filter((g) => g.index <= 6 || g.index >= 10)}
         onExit={() => {
           setNight(false);
           try {
@@ -672,11 +744,11 @@ export function GameArcade({
             tagline={game?.tagline ?? "Mystery destination, mixed fresh"}
             accent={game?.accent ?? "blue"}
             length={game?.length ?? "2 min"}
-            gate={isMix ? 10 : selected + 1}
+            gate={isMix ? demos.length + 1 : selected + 1}
             buddy={gamePassBuddyFor(title)}
             onBoard={() => {
               if (!isMix) {
-                setPractice(shuffledPractice(selected));
+                setPractice(shuffledPractice(promptKey(selected)));
                 setPracticeNumber(0);
               }
               setStarted(true);
@@ -718,6 +790,17 @@ export function GameArcade({
                   </select>
                 </label>
               )}
+              {/* Dec 2026 add-on: an optional place or culture theme for the mix. */}
+              <label className="block mt-4 text-sm font-bold">
+                {t("arcade.themeLabel")}
+                <input
+                  className="mt-1 w-full min-h-11 rounded-xl border border-border bg-card px-3 font-normal"
+                  value={mixTheme}
+                  maxLength={arcadeThemeMax}
+                  placeholder={t("arcade.themePlaceholder")}
+                  onChange={(e) => setMixTheme(e.target.value)}
+                />
+              </label>
               <p className={`mt-3 text-sm font-bold ${mixChip[1]}`}>{mixChip[0]}</p>
               <Button
                 variant="playful"
@@ -1057,21 +1140,29 @@ export function GameArcade({
         <img src={gameOptionA} alt="" width={40} height={40} className="size-10 object-contain" />
       </h1>
       <p className="text-muted-foreground text-sm mt-1">{ROOM_COPY.games}</p>
-      <div className="mt-4 grid grid-cols-2 gap-2" aria-label="Mode">
+      {/* Founder review: the two used to look the same. A Game Night is the main action (live, with the
+          crew); Practice is a quiet toggle for sample prompts with nothing saved. */}
+      <div className="mt-4 grid gap-2" role="group" aria-label={t("gameNight.modeLabel")}>
         <Button
-          variant={practiceOn ? "playful" : "outline"}
-          className="min-h-12 rounded-full"
+          variant="playful"
+          className="h-auto min-h-14 flex-col gap-0 rounded-2xl py-2"
+          onClick={() => setNight(true)}
+        >
+          <span className="text-base font-extrabold">{t("gameNight.startNight")}</span>
+          <span className="text-xs font-normal opacity-90">{t("gameNight.startNightHint")}</span>
+        </Button>
+        <Button
+          variant="outline"
+          className={`h-auto min-h-11 flex-col gap-0 rounded-full border-dashed py-1.5 ${practiceOn ? "border-solid border-primary bg-primary/10" : ""}`}
           aria-pressed={practiceOn}
           onClick={() => setPracticeOn((v) => !v)}
         >
-          {practiceOn ? "Practice ✓" : "Practice"}
-        </Button>
-        <Button
-          variant={practiceOn ? "outline" : "playful"}
-          className="min-h-12 rounded-full"
-          onClick={() => setNight(true)}
-        >
-          Start a Game Night
+          <span className="text-sm font-semibold">
+            {practiceOn ? `${t("gameNight.practiceOn")} ✓` : t("gameNight.practice")}
+          </span>
+          <span className="text-xs font-normal text-muted-foreground">
+            {t("gameNight.practiceHint")}
+          </span>
         </Button>
       </div>
       {!guest && (

@@ -1,4 +1,5 @@
 import { rpc } from "@/data/rpc";
+import { signWallPhotos } from "@/data/photos";
 import { tripDisplayName } from "@/lib/trip-display-name";
 import { confirmInApp } from "@/lib/confirm";
 import { safeSetItem } from "@/lib/safe-storage";
@@ -7,6 +8,7 @@ import { fmtWhen } from "@/lib/viewer-time";
 
 import { TieWheel } from "@/features/points/TieWheel";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   Crown,
   Download,
@@ -58,6 +60,8 @@ type Photo = {
   source: string;
   day_date: string;
   created_at: string;
+  /** Set for the new engine's quest photos; they are reported through report_proof_photo. */
+  proof_id: string | null;
 };
 type Reaction = { photo_path: string; user_id: string; emoji: string };
 type Base = { trip: TripWithRole; members: Member[]; cards: PlayerWithAvatar[]; userId: string };
@@ -275,12 +279,16 @@ export function MysteryPrizes({
                 {done ? "🎉" : "🎁"}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="eyebrow">MYSTERY PRIZE · {seasonName[k].toUpperCase()}</p>
+                {/* Founder review: the crown is named Early Bird / Jet Setter (deck); the Captain's
+                    prize is shown under it as the prize, not as the crown's name. */}
+                <p className="eyebrow">
+                  {translate(`standings.crownCard.${k === "game" ? "preflight" : "trip_season"}`)}
+                </p>
                 <p className="font-display font-extrabold leading-tight mt-1">
                   {done ? (
-                    s.prize
+                    s.prize && translate("standings.prize", { prize: s.prize })
                   ) : isLeader(trip) && s.prize ? (
-                    <span>{s.prize}</span>
+                    <span>{translate("standings.prize", { prize: s.prize })}</span>
                   ) : (
                     "Top secret 🤫"
                   )}
@@ -730,18 +738,7 @@ function usePhotos(tripId: string) {
     setPhotos(list);
     setReactions(r.data ?? []);
     setLoaded(true);
-    const paths = [...new Set(list.map((x) => x.photo_path))];
-    if (paths.length) {
-      const { data } = await supabase.storage.from("trip-photos").createSignedUrls(paths, 3600);
-      if (data)
-        setUrls(
-          Object.fromEntries(
-            data
-              .filter((x) => x.signedUrl && x.path)
-              .map((x) => [x.path as string, x.signedUrl as string]),
-          ),
-        );
-    }
+    if (list.length) setUrls(await signWallPhotos(list));
   };
   useEffect(() => {
     void refresh();
@@ -753,6 +750,7 @@ const sourceLabel: Record<string, string> = {
   quest: "🧭 Quest",
   challenge: "📸 Challenge",
   airport: "✈️ Airport",
+  proof: "📸 Play",
 };
 export function PhotoWall({ trip, members, cards, userId }: Base) {
   const { photos, reactions, urls, loaded, refresh } = usePhotos(trip.id);
@@ -775,6 +773,12 @@ export function PhotoWall({ trip, members, cards, userId }: Base) {
     };
   }, [trip.id]);
   const closed = tripClosed(trip);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
   async function downloadAll() {
     setBusyMem("zip");
     setMsg("");
@@ -883,9 +887,18 @@ export function PhotoWall({ trip, members, cards, userId }: Base) {
     if (error) setMsg(friendlyError(error));
     await refresh();
   }
-  async function report(path: string) {
+  async function report(path: string, proofId: string | null) {
     const reason = window.prompt("What's wrong with this photo? (optional)") ?? null;
     if (reason === null) return;
+    if (proofId) {
+      // A quest photo goes to the TripJunkies photo review, the same as Report in Crew Check.
+      const { error } = await rpc("report_proof_photo", {
+        p_proof: proofId,
+        p_reason: reason.slice(0, 200),
+      });
+      setMsg(error ? friendlyError(error) : translate("photoWall.reported"));
+      return;
+    }
     const { error } = await supabase.from("photo_reports").insert({
       trip_id: trip.id,
       photo_path: path,
@@ -901,7 +914,7 @@ export function PhotoWall({ trip, members, cards, userId }: Base) {
     );
   }
   async function remove(path: string) {
-    if (!(await confirmInApp("Delete this photo from the wall?"))) return;
+    if (!(await confirmInApp(translate("photoWall.hideConfirm")))) return;
     const { error } = await rpc("remove_photo", { p_trip: trip.id, p_path: path });
     if (error) setMsg(friendlyError(error));
     else {
@@ -937,6 +950,14 @@ export function PhotoWall({ trip, members, cards, userId }: Base) {
             {tripDisplayName(trip.name)} scrapbook
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">{trip.destination} · members only</p>
+          {/* Founder review: Report and Hide live on the full-screen photo, which wasn't obvious. */}
+          {photos.length > 0 && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {closed
+                ? translate("photoWall.closed")
+                : translate(isLeader(trip) ? "photoWall.hintLeader" : "photoWall.hint")}
+            </p>
+          )}
         </div>
         <span
           className="shrink-0 text-sm text-muted-foreground"
@@ -1059,94 +1080,111 @@ export function PhotoWall({ trip, members, cards, userId }: Base) {
           </div>
         )}
       </div>
-      {open && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Photo"
-          className="fixed inset-0 z-50 flex flex-col bg-foreground text-background"
-        >
-          <div className="flex min-w-0 items-center gap-3 p-4 pt-[max(1rem,env(safe-area-inset-top))]">
-            <Avatar
-              url={cards.find((c) => c.user_id === open.user_id)?.avatarUrl}
-              name={nameOf(cards, members, open.user_id)}
-              className="h-10 w-10"
-            />
-            <div className="flex-1 min-w-0">
-              <p className="font-bold truncate">{nameOf(cards, members, open.user_id)}</p>
-              <p className="text-xs opacity-70">
-                {sourceLabel[open.source]} ·{" "}
-                {new Date(`${open.day_date}T12:00:00`).toLocaleDateString(undefined, {
-                  month: "short",
-                  day: "numeric",
-                })}
-              </p>
-            </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="text-background"
-              aria-label="Close"
-              onClick={() => setOpen(null)}
-            >
-              <X />
-            </Button>
-          </div>
-          <div className="flex-1 min-h-0 grid place-items-center px-2">
-            {urls[open.photo_path] && (
-              <img
-                src={urls[open.photo_path]}
-                alt="Full screen"
-                className="max-h-full max-w-full object-contain rounded-2xl"
+      {/* Rendered on <body>: the Trip section around the wall has a backdrop blur, which made this
+          "fixed" view only as big as the section, with Close off the top of the screen (QA). */}
+      {open &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Photo"
+            className="fixed inset-0 z-50 flex flex-col bg-foreground text-background"
+          >
+            <div className="flex min-w-0 items-center gap-3 p-4 pt-[max(1rem,env(safe-area-inset-top))]">
+              <Avatar
+                url={cards.find((c) => c.user_id === open.user_id)?.avatarUrl}
+                name={nameOf(cards, members, open.user_id)}
+                className="h-10 w-10"
               />
-            )}
-          </div>
-          <div className="p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-            <div className="flex justify-center gap-2">
-              {counts(open.photo_path).map(({ e, n, mine }) => (
-                <button
-                  key={e}
-                  type="button"
-                  disabled={closed}
-                  onClick={() => void react(open.photo_path, e)}
-                  className={`h-12 min-w-12 rounded-full px-3 text-lg font-bold transition active:scale-90 ${mine ? "bg-primary text-primary-foreground" : "bg-background/15"}`}
-                >
-                  {e}
-                  {n > 0 && <span className="ml-1 text-base">{n}</span>}
-                </button>
-              ))}
+              <div className="flex-1 min-w-0">
+                <p className="font-bold truncate">{nameOf(cards, members, open.user_id)}</p>
+                <p className="text-xs opacity-70">
+                  {sourceLabel[open.source]} ·{" "}
+                  {new Date(`${open.day_date}T12:00:00`).toLocaleDateString(undefined, {
+                    month: "short",
+                    day: "numeric",
+                  })}
+                </p>
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="text-background"
+                aria-label="Close"
+                onClick={() => setOpen(null)}
+              >
+                <X />
+              </Button>
             </div>
-            <div className="flex justify-center gap-2 mt-3">
+            {/* The photo is placed absolutely so max-h-full has a real height to fit into; in a
+                grid cell a tall photo grew past its row and slid under the reactions (QA). */}
+            <div className="relative flex-1 min-h-0 mx-2">
+              {urls[open.photo_path] && (
+                <img
+                  src={urls[open.photo_path]}
+                  alt="Full screen"
+                  className="absolute inset-0 m-auto max-h-full max-w-full object-contain rounded-2xl"
+                />
+              )}
+            </div>
+            <div className="p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+              <div className="flex justify-center gap-2">
+                {counts(open.photo_path).map(({ e, n, mine }) => (
+                  <button
+                    key={e}
+                    type="button"
+                    disabled={closed}
+                    onClick={() => void react(open.photo_path, e)}
+                    className={`h-12 min-w-12 rounded-full px-3 text-lg font-bold transition active:scale-90 ${mine ? "bg-primary text-primary-foreground" : "bg-background/15"}`}
+                  >
+                    {e}
+                    {n > 0 && <span className="ml-1 text-base">{n}</span>}
+                  </button>
+                ))}
+              </div>
+              <div className="flex justify-center gap-2 mt-3">
+                {!closed && !(open.proof_id && open.user_id === userId) && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-background"
+                    onClick={() => void report(open.photo_path, open.proof_id)}
+                  >
+                    <Flag /> Report
+                  </Button>
+                )}
+                {isLeader(trip) && !closed && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-destructive"
+                    onClick={() => void remove(open.photo_path)}
+                  >
+                    <Trash2 /> {translate("photoWall.hide")}
+                  </Button>
+                )}
+              </div>
+              {closed && (
+                <p className="mt-3 text-center text-xs opacity-80">
+                  {translate("photoWall.closedHint")}{" "}
+                  <a className="underline" href="mailto:safety@tripjunkies.app">
+                    safety@tripjunkies.app
+                  </a>
+                </p>
+              )}
+              {/* One safety email: the closed-trip line above already gives it. */}
               {!closed && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-background"
-                  onClick={() => void report(open.photo_path)}
-                >
-                  <Flag /> Report
-                </Button>
-              )}
-              {isLeader(trip) && !closed && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-destructive"
-                  onClick={() => void remove(open.photo_path)}
-                >
-                  <Trash2 /> Delete
-                </Button>
+                <p className="mt-2 text-center text-xs text-background">
+                  Urgent?{" "}
+                  <a href="mailto:safety@tripjunkies.app" className="underline">
+                    Email safety@tripjunkies.app
+                  </a>
+                </p>
               )}
             </div>
-            <p className="mt-2 text-center text-xs text-background">
-              Urgent?{" "}
-              <a href="mailto:safety@tripjunkies.app" className="underline">
-                Email safety@tripjunkies.app
-              </a>
-            </p>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
     </section>
   );
 }

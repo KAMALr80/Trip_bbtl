@@ -1,5 +1,10 @@
-/** Shown on bug reports so the founder knows which release a player was on. Bump each round. */
-export const APP_VERSION = "beta-r24";
+/** The release round. Bump it each round the founder reviews. */
+export const APP_RELEASE = "beta-r25";
+/** The commit the build came from, stamped by vite.config.ts (git, or Vercel's commit variable). */
+const BUILD = import.meta.env["VITE_BUILD_ID"] as string | undefined;
+/** Shown on bug reports, sent as the Sentry release and served by /api/public/version, so anyone can
+ * tell which build is deployed (e.g. "beta-r25+3f9c2ab"). It was a fixed "beta-r24" for every build. */
+export const APP_VERSION = BUILD ? `${APP_RELEASE}+${BUILD}` : APP_RELEASE;
 
 /** Short device label from the browser's user agent (no fingerprinting, just a readable hint). */
 export function deviceLabel(ua: string | null | undefined) {

@@ -21,6 +21,7 @@ import { ReportPhoto } from "@/features/moderation/ReportPhoto";
 import { useT } from "@/i18n";
 import { friendlyError } from "@/lib/friendly-error";
 import type { Member, TripWithRole } from "@/lib/trips";
+import { DayRating, QuickCards } from "./WindowSeatCards";
 
 const PROOF_KINDS = [
   "sealed_quest",
@@ -67,7 +68,18 @@ export function QuestProofs({
       i.user_id === userId &&
       (!i.closes_at || new Date(i.closes_at).getTime() > now),
   );
-  if (!items.length) return null;
+  // Window Seat's two quick cards for today (C2, Dec 2026), under the main card.
+  const quick = (schedule.data ?? [])
+    .filter(
+      (i) =>
+        i.kind === "ws_quick" &&
+        i.user_id === userId &&
+        i.is_open &&
+        new Date(i.opens_at).getTime() <= now &&
+        (!i.closes_at || new Date(i.closes_at).getTime() > now),
+    )
+    .sort((a, b) => a.slot.localeCompare(b.slot));
+  if (!items.length && !quick.length) return null;
   return (
     <section className="grid gap-3 mt-3" aria-label={t("quests.title")}>
       {items.map((item) => (
@@ -80,6 +92,9 @@ export function QuestProofs({
           viewOnly={viewOnly}
         />
       ))}
+      {quick.length > 0 && (
+        <QuickCards trip={trip} userId={userId} items={quick} viewOnly={viewOnly} />
+      )}
     </section>
   );
 }
@@ -105,10 +120,12 @@ function QuestCard({
   const share = useShareTripQuest(trip.id);
   const [photo, setPhoto] = useState<File | null>(null);
   const [text, setText] = useState("");
+  // Founder review (deck animations): the wax seal cracks once when the player opens a sealed card.
+  const [cracked, setCracked] = useState(false);
   const kind = item.kind as ProofKind;
   const label = `${t(`quests.kinds.${kind}`)}${item.points ? ` · ${t("quests.points", { count: item.points })}` : ""}`;
   return (
-    <article className="app-card" aria-label={label}>
+    <article className={`app-card ${cracked ? "quest-wax-breaking" : ""}`} aria-label={label}>
       <p className="text-xs font-bold uppercase text-muted-foreground">{label}</p>
       {!item.is_open ? (
         <p className="text-sm mt-1">{t("quests.sealed", { time: when(item.opens_at) })}</p>
@@ -122,7 +139,7 @@ function QuestCard({
             <Button
               className="mt-3 w-full min-h-11"
               disabled={reveal.isPending}
-              onClick={() => reveal.mutate(item.id)}
+              onClick={() => reveal.mutate(item.id, { onSuccess: () => setCracked(true) })}
             >
               {reveal.isPending ? t("quests.opening") : t("quests.open")}
             </Button>
@@ -141,6 +158,10 @@ function QuestCard({
           {item.closes_at && (
             <p className="text-xs mt-2">{t("quests.dueBy", { time: when(item.closes_at) })}</p>
           )}
+          {/* Dec 2026 add-on: with no call night, Quest 1 is presented at the crowning night. */}
+          {item.kind === "sealed_quest" && item.slot === "finale" && trip.play_mode !== "solo" && (
+            <p className="text-xs mt-1">{t("quests.finaleHint")}</p>
+          )}
           {item.kind === "trip_quest" && !viewOnly && (
             <Button
               variant="outline"
@@ -153,6 +174,7 @@ function QuestCard({
               {share.data ? t("quests.keepSecret") : t("quests.share")}
             </Button>
           )}
+          {item.kind === "ws_quest" && <DayRating trip={trip} item={item} viewOnly={viewOnly} />}
           {pending && !proof ? (
             <p className="text-sm font-bold mt-3" role="status">
               {t("offline.waiting")}
@@ -238,10 +260,12 @@ export function CrewCheck({
     ),
   );
   const rows = crew.data ?? [];
-  // Solo trips self-honor proofs, so there's no Crew Check at all. In a crew trip an empty list
-  // still shows the section, so players know where proofs to 👍 will appear (founder review).
+  // Solo trips self-honor proofs and one-phone (offline) trips have no proofs at all, so neither
+  // has a Crew Check. In a crew trip an empty list still shows the section, so players know where
+  // proofs to 👍 will appear (founder review). Only once the list has loaded: a failed load says
+  // nothing rather than "nothing to check".
   if (!rows.length) {
-    if (trip.play_mode === "solo" || crew.isLoading) return null;
+    if (trip.play_mode !== "crew" || !crew.isSuccess) return null;
     return (
       <section className="app-card mt-3" aria-label={t("crewCheck.title")}>
         <p className="text-xs font-bold uppercase text-muted-foreground">{t("crewCheck.title")}</p>

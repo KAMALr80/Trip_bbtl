@@ -20,9 +20,14 @@ import {
 } from "@/lib/place-zones";
 import {
   callNightDates,
+  canAddCallNight,
   focusIds,
   hasCallNights,
+  asksTravelerType,
+  maxTravelerTypes,
+  needsTravelerType,
   suggestedName,
+  travelerTypeIds,
   today,
   type CallNightDraft,
   type Context,
@@ -103,7 +108,11 @@ export function WhoScreen({ draft, set, fixedRoom }: ScreenProps & { fixedRoom: 
               key={m}
               selected={draft.playMode === m}
               title={t(`modes.${m}.name`)}
-              line={t(`modes.${m}.line`)}
+              line={t(
+                room.id === "show_culture" && m === "crew"
+                  ? "modes.crew.sameCulture"
+                  : `modes.${m}.line`,
+              )}
               onClick={() => set({ playMode: m })}
             />
           ))}
@@ -377,6 +386,51 @@ export function BasicsScreen({ draft, set, ctx }: ScreenProps) {
           onChange={(e) => set({ name: e.target.value })}
         />
       </label>
+      {/* Founder review (slide 12): on a solo trip the player's own style picks their daily quest
+          and journal prompt (R-351, R-352); a Window Seat crew's Captain may pick up to 2 for the
+          trip (Dec 2026 add-on). The vibe below stays the content setting (party, 21+). */}
+      {asksTravelerType(draft) && (
+        <fieldset className="mt-5">
+          <legend className="text-sm font-bold">
+            {t(
+              needsTravelerType(draft)
+                ? "setup.basics.travelerTitle"
+                : "setup.basics.travelerTitleCrew",
+            )}
+          </legend>
+          <p className="text-xs text-muted-foreground">
+            {t(
+              needsTravelerType(draft)
+                ? "setup.basics.travelerHint"
+                : "setup.basics.travelerHintCrew",
+              {
+                max: maxTravelerTypes,
+              },
+            )}
+          </p>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            {travelerTypeIds.map((k) => {
+              const picked = draft.travelerTypes ?? [];
+              const on = picked.includes(k);
+              return (
+                <Button
+                  key={k}
+                  type="button"
+                  variant={on ? "playful" : "outline"}
+                  className="min-h-11"
+                  aria-pressed={on}
+                  disabled={!on && picked.length >= maxTravelerTypes}
+                  onClick={() =>
+                    set({ travelerTypes: on ? picked.filter((x) => x !== k) : [...picked, k] })
+                  }
+                >
+                  {t(`setup.traveler.${k}`)}
+                </Button>
+              );
+            })}
+          </div>
+        </fieldset>
+      )}
       <p className={label}>{t("setup.basics.vibe")}</p>
       <div className="mt-2">
         <VibePicker value={(draft.vibe ?? "chill") as Vibe} onChange={(v) => set({ vibe: v })} />
@@ -407,11 +461,17 @@ const blankNight = (date: string): CallNightDraft => ({
   secondLink: "",
 });
 
-/** 3 · Pre-Flight: 0–10 days or Skip, and up to 4 call nights (R-204). */
+/** 3 · Pre-Flight: 1–7 days or Skip (Dec 2026 add-on), and up to 4 call nights (R-204), which need
+ * 2+ Pre-Flight days. A trip saved earlier keeps its length (Captain tools) until it's changed. */
 export function PreflightScreen({ draft, set, ctx }: ScreenProps) {
   const t = useT();
   const room = rooms[draft.room!];
-  const days = draft.preflightDays ?? 0;
+  const days = draft.preflightDays ?? room.preFlightDays.min;
+  // A new draft starts at the shortest Pre-Flight, so what's shown is what gets saved.
+  useEffect(() => {
+    if (draft.preflightDays === undefined) set({ preflightDays: room.preFlightDays.min });
+  }, [draft.preflightDays]);
+  const addable = canAddCallNight(draft);
   const dates = callNightDates(draft, ctx.homeTz);
   const nights = draft.callNights ?? [];
   const editNight = (i: number, patch: Partial<CallNightDraft>) =>
@@ -469,7 +529,9 @@ export function PreflightScreen({ draft, set, ctx }: ScreenProps) {
           <p className="text-xs text-muted-foreground">
             {t("setup.preflight.nightsHint", { zone: ctx.homeTz.replace(/_/g, " ") })}
           </p>
-          {dates.length === 0 && <p className="mt-3 text-sm">{t("setup.preflight.noNights")}</p>}
+          {(dates.length === 0 || !addable) && (
+            <p className="mt-3 text-sm">{t("setup.preflight.noNights")}</p>
+          )}
           {nights.map((n, i) => (
             <div key={i} className="mt-3 rounded-2xl border border-border p-4">
               <div className="flex gap-3">
@@ -531,7 +593,7 @@ export function PreflightScreen({ draft, set, ctx }: ScreenProps) {
               </Button>
             </div>
           ))}
-          {dates.length > 0 && nights.length < room.maxCallNights && (
+          {addable && dates.length > 0 && nights.length < room.maxCallNights && (
             <Button
               type="button"
               variant="outline"
@@ -562,10 +624,10 @@ export function SeasonScreen({ draft, set, ctx }: ScreenProps) {
   const tripDays: string[] = [];
   if (draft.startDate && draft.endDate)
     for (let d = draft.startDate; d <= draft.endDate; d = addDays(d, 1)) tripDays.push(d);
+  // The Captain picks the crowning day (deck, R-205); only the time gets a starting value.
   useEffect(() => {
-    if (!draft.crowningDate && draft.endDate)
-      set({ crowningDate: draft.endDate, crowningTime: draft.crowningTime ?? "19:00" });
-  }, [draft.endDate]);
+    if (!draft.crowningTime) set({ crowningTime: "19:00" });
+  }, []);
   return (
     <>
       <p className="text-muted-foreground">
@@ -582,6 +644,9 @@ export function SeasonScreen({ draft, set, ctx }: ScreenProps) {
             value={draft.crowningDate ?? ""}
             onChange={(e) => set({ crowningDate: e.target.value })}
           >
+            <option value="" disabled>
+              {t("setup.season.pickDay")}
+            </option>
             {tripDays.map((d) => (
               <option key={d} value={d}>
                 {new Date(`${d}T12:00:00`).toLocaleDateString(undefined, {

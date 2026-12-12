@@ -19,10 +19,10 @@ SELECT throws_like($$UPDATE public.trips SET room = 'explore_culture' WHERE id =
                    'This room runs 1 to 7 days', 'at-home rooms are 1 to 7 days (R-112)');
 SELECT throws_like($$UPDATE public.trips SET end_date = start_date + 1, room = 'game_night', play_mode = 'crew' WHERE id = (SELECT trip FROM f)$$,
                    'This room runs 1 to 1 days', 'Game Night is one night');
-SELECT throws_like($$UPDATE public.trips SET room = 'window_seat', play_mode = 'offline', end_date = start_date + 2 WHERE id = (SELECT trip FROM f)$$,
-                   'That way of playing isn''t available%', 'Window Seat has no off-app mode');
-SELECT throws_like($$UPDATE public.trips SET preflight_days = 11 WHERE id = (SELECT trip FROM f)$$,
-                   'Pre-Flight can be up to 10 days', 'Pre-Flight is 0 to 10 days (R-101)');
+SELECT throws_like($$UPDATE public.trips SET play_mode = 'offline' WHERE id = (SELECT trip FROM f)$$,
+                   'That way of playing isn''t available%', 'Going on a Trip has no off-app mode (Dec 2026 room table, Q39)');
+SELECT throws_like($$UPDATE public.trips SET preflight_days = 8 WHERE id = (SELECT trip FROM f)$$,
+                   'Pre-Flight can be 1 to 7 days, or Skip', 'Pre-Flight is 1 to 7 days or Skip (R-101, Dec 2026)');
 SELECT throws_like($$UPDATE public.trips SET focuses = '{food}' WHERE id = (SELECT trip FROM f)$$,
                    'Pick up to 0 focuses', 'focuses are for Explore a Culture only');
 
@@ -32,13 +32,15 @@ SELECT tests.add_member((SELECT trip FROM f), tests.user_id('extra' || n), 'play
 SELECT is((SELECT count(*)::int FROM public.trip_members WHERE trip_id = (SELECT trip FROM f)), 12, 'a crew holds 12, pending included');
 SELECT throws_like($$SELECT tests.add_member((SELECT trip FROM f), tests.user_id('extra10'))$$,
                    'This crew is full (12 players max)', 'a 13th player is refused (R-005)');
-UPDATE public.trips SET play_mode = 'solo' WHERE id = (SELECT trip FROM f);
+SELECT tests.set_legacy_mode(trip, 'solo') FROM f;  -- a solo Going on a Trip saved before Q39
 DELETE FROM public.trip_members WHERE trip_id = (SELECT trip FROM f) AND user_id IN (SELECT id FROM tests.users WHERE handle LIKE 'extra%');
 SELECT throws_like($$SELECT tests.add_member((SELECT trip FROM f), tests.user_id('extra10'))$$,
                    'This room is played by its Captain only', 'nobody joins a solo trip');
 UPDATE public.trips SET play_mode = 'crew' WHERE id = (SELECT trip FROM f);
 
 -- ---------------------------------------------------------------- call nights
+-- (call nights need 2+ Pre-Flight days, Dec 2026; see 53_flow_addon_phase1)
+UPDATE public.trips SET preflight_days = 7 WHERE id = (SELECT trip FROM f);
 INSERT INTO public.call_nights (trip_id, starts_at) SELECT (SELECT trip FROM f), now() + make_interval(days => n) FROM generate_series(1, 4) n;
 SELECT throws_like($$INSERT INTO public.call_nights (trip_id, starts_at) SELECT trip, now() + interval '9 days' FROM f$$,
                    'Up to 4 call nights per trip', 'a 5th call night is refused (R-204)');

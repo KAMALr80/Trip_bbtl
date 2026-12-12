@@ -54,7 +54,7 @@ import { TripsLoadFailed } from "@/features/app-shell/TripsLoadFailed";
 import { InstallCard } from "@/features/app-shell/InstallCard";
 import { RemindersCard } from "@/features/app-shell/RemindersCard";
 import { NotificationSettings } from "@/features/me/NotificationSettings";
-import { loadMembershipSignature } from "@/data/trips";
+import { loadMembershipSignature, ownInviteTrip } from "@/data/trips";
 import {
   completeOnboarding,
   isAppAdmin,
@@ -206,6 +206,10 @@ export function AppShell() {
     void isAppAdmin().then((admin) => {
       setIsAdmin(admin);
       setFounder(admin);
+      // A founder-only page (Test Lab, Reports, Feedback) opened by anyone else used to fall back
+      // to plain Me without a word; say why (founder review). Checked once the answer is in.
+      const view = new URLSearchParams(window.location.search).get("view");
+      if (!admin && view && isFounderView(view)) toast(t("me.founderOnly"));
     });
     void touchLastSeen();
   }, [user?.id]);
@@ -316,40 +320,69 @@ export function AppShell() {
     sessionStorage.setItem(`tj-topup-${activeId}`, "1");
     nudgeTopUp(activeId);
   }, [activeId]);
-  const joinRoom = !pendingCode ? null : inviteSnoozed ? (
-    <Button
-      variant="outline"
-      className="w-full mb-4 border-blue text-blue"
-      onClick={() => {
-        sessionStorage.removeItem("tj-invite-snoozed");
-        setInviteSnoozed(false);
-      }}
-    >
-      📌 Trip invite waiting · open
-    </Button>
-  ) : (
-    <JoinRoomCard
-      key={pendingCode}
-      code={pendingCode}
-      onJoin={async (id) => {
-        await refreshTrips(id);
-        clearPendingCode();
-        setPendingCode(null);
-        setHomeScreen("dashboard");
-        setTab("Home");
-      }}
-      onDismiss={() => {
-        sessionStorage.setItem("tj-invite-snoozed", pendingCode);
-        setInviteSnoozed(true);
-      }}
-      onExpired={() => {
-        clearPendingCode();
-        setPendingCode(null);
-        // A wrong or expired invite link used to vanish without a word (STG-01).
-        toast(t("join.inviteNotFound"));
-      }}
-    />
-  );
+  // Founder review: a Captain (or any member) opening their own trip's invite link saw "You're
+  // invited". If the code is a trip they're already in, drop the invite and open that trip instead.
+  // A personal invite link carries a token, not the trip code: leaders can look theirs up.
+  const [tokenTrip, setTokenTrip] = useState<string | null>(null);
+  useEffect(() => {
+    setTokenTrip(null);
+    if (!pendingCode || !user) return;
+    let alive = true;
+    void ownInviteTrip(pendingCode)
+      .then((id) => {
+        if (alive) setTokenTrip(id);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [pendingCode, user?.id]);
+  const ownInvite = pendingCode
+    ? trips.find(
+        (t) => t.join_code?.toUpperCase() === pendingCode.toUpperCase() || t.id === tokenTrip,
+      )
+    : undefined;
+  useEffect(() => {
+    if (!ownInvite) return;
+    clearPendingCode();
+    setPendingCode(null);
+    setActiveId(ownInvite.id);
+  }, [ownInvite?.id]);
+  const joinRoom =
+    !pendingCode || ownInvite ? null : inviteSnoozed ? (
+      <Button
+        variant="outline"
+        className="w-full mb-4 border-blue text-blue"
+        onClick={() => {
+          sessionStorage.removeItem("tj-invite-snoozed");
+          setInviteSnoozed(false);
+        }}
+      >
+        📌 Trip invite waiting · open
+      </Button>
+    ) : (
+      <JoinRoomCard
+        key={pendingCode}
+        code={pendingCode}
+        onJoin={async (id) => {
+          await refreshTrips(id);
+          clearPendingCode();
+          setPendingCode(null);
+          setHomeScreen("dashboard");
+          setTab("Home");
+        }}
+        onDismiss={() => {
+          sessionStorage.setItem("tj-invite-snoozed", pendingCode);
+          setInviteSnoozed(true);
+        }}
+        onExpired={() => {
+          clearPendingCode();
+          setPendingCode(null);
+          // A wrong or expired invite link used to vanish without a word (STG-01).
+          toast(t("join.inviteNotFound"));
+        }}
+      />
+    );
   const displayedTrip = active && viewAsPlayer ? { ...active, myRole: "player" } : active;
   const displayedMembers = viewAsPlayer
     ? members.map((m) => (m.user_id === user?.id ? { ...m, role: "player" } : m))
@@ -496,6 +529,7 @@ export function AppShell() {
           allowSignup={false}
           onExplore={() => setPublicView("overview")}
           onStory={() => setPublicView("story")}
+          onGames={() => setPublicView("games")}
         />
       );
     if (publicView === "games")
@@ -585,6 +619,7 @@ export function AppShell() {
         onBetaSaved={() => setAnonCode(readPendingBeta())}
         onExplore={() => setPublicView("overview")}
         onStory={() => setPublicView("story")}
+        onGames={() => setPublicView("games")}
       />
     );
   }
@@ -780,13 +815,15 @@ export function AppShell() {
       ) : about && tab === "Me" ? (
         <div className="px-[18px]">
           <AboutContent
-            backLabel={welcomeStoryReturn ? "Home" : "Me"}
+            backLabel={welcomeStoryReturn ? "Welcome letter" : "Me"}
             onBack={() => {
               setAbout(false);
               if (welcomeStoryReturn) {
+                // Back goes one step: to the welcome letter the story was opened from.
                 setTab("Home");
                 setHomeScreen("dashboard");
                 setWelcomeStoryReturn(false);
+                setWelcomeOpen(true);
               }
             }}
           />

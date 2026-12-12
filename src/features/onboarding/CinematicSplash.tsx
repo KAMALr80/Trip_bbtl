@@ -3,6 +3,7 @@ import { BrandLockup } from "@/components/BrandLockup";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { APP_VERSION } from "@/lib/app-version";
+import { ContactLinks } from "@/features/auth/ContactLinks";
 
 export function CinematicSplash({ failed, onLogin }: { failed: boolean; onLogin: () => void }) {
   const [report, setReport] = useState<"idle" | "sending" | "sent" | "signin" | "failed">("idle");
@@ -56,12 +57,7 @@ export function CinematicSplash({ failed, onLogin }: { failed: boolean; onLogin:
             >
               ⚑ {report === "sending" ? "Sending…" : "Report this problem"}
             </Button>
-            <p className="mt-3 text-xs text-muted-foreground leading-relaxed">
-              Need a hand?{" "}
-              <a href="mailto:support@tripjunkies.app" className="underline">
-                support@tripjunkies.app
-              </a>
-            </p>
+            <ContactLinks className="mt-3" />
             {report !== "idle" && report !== "sending" && (
               <p role="status" className="cinematic-splash-report-status">
                 {report === "sent"

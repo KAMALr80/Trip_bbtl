@@ -19,7 +19,7 @@ export const topUpContent = createServerFn({ method: "POST" })
       .eq("user_id", context.userId)
       .eq("status", "approved")
       .maybeSingle();
-    if (!member) return { added: 0 };
+    if (!member) return { added: 0, drafted: 0 };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const admin = supabaseAdmin;
     const { seenSets, poolWithVariants, keyOf, askList } = await import("./content.server");
@@ -28,7 +28,7 @@ export const topUpContent = createServerFn({ method: "POST" })
       .select("destination,vibe,kind,is_sandbox")
       .eq("id", data.tripId)
       .single();
-    if (!trip) return { added: 0 };
+    if (!trip) return { added: 0, drafted: 0 };
     const { data: tops } = await supabaseAdmin
       .from("content_topups" as never)
       .select("kind,last_at")
@@ -282,7 +282,13 @@ export const topUpContent = createServerFn({ method: "POST" })
         }
       }
     }
-    return { added };
+
+    // Schedule engine (C4, Dec 2026): a low content_items pool gets AI drafts for admin review. The
+    // run key (trip, kind, 6-hour window) stops retries and parallel top-ups from reserving twice;
+    // any failure leaves the trip on its starter content.
+    const { topUpScheduleContent } = await import("./content-gen.server");
+    const drafts = await topUpScheduleContent(data.tripId, context.userId).catch(() => null);
+    return { added, drafted: drafts?.status === "done" && !drafts.replay ? drafts.added : 0 };
   });
 
 /** Fire-and-forget from the client after a draw or a day loads. */

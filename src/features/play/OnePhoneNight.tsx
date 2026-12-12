@@ -8,6 +8,8 @@ import { gameNameProblem, normalizeName } from "@/lib/game-name";
 import { displayGameTitle } from "@/lib/display-game-title";
 import { premadeAvatars } from "@/lib/player-cards";
 import { readOfflineRoster } from "@/lib/play-arrangement";
+import { rooms } from "@/features/trip/rooms";
+import { useT } from "@/i18n";
 
 /** One-phone Game Night. Room-specific names, scores, and used prompts remain on this device. */
 const KEY = "tj-game-night";
@@ -56,20 +58,41 @@ export function OnePhoneNight({
   onExit,
   tripId,
   destination,
+  windowSeatHost,
 }: {
   games: NightGame[];
   onExit: () => void;
   tripId?: string;
   destination?: string;
+  windowSeatHost?: string | undefined;
 }) {
+  const t = useT();
+  const limit = windowSeatHost ? rooms.window_seat.maxCrew : 10;
   const storageKey = tripId ? `${KEY}:${tripId}` : KEY;
   const [n, setN] = useState<Night>(() => {
+    const friends = tripId ? readOfflineRoster(tripId) : [];
+    const initialPlayers = windowSeatHost
+      ? [
+          windowSeatHost,
+          ...friends
+            .filter((friend) => normalizeName(friend) !== normalizeName(windowSeatHost))
+            .slice(0, limit - 1),
+        ]
+      : friends;
     try {
       const raw = localStorage.getItem(storageKey);
-      return raw ? (JSON.parse(raw) as Night) : fresh(tripId ? readOfflineRoster(tripId) : []);
+      if (raw) {
+        const saved = JSON.parse(raw) as Night;
+        if (
+          !windowSeatHost ||
+          (saved.players[0] === windowSeatHost && saved.players.length <= limit)
+        )
+          return saved;
+      }
     } catch {
-      return fresh(tripId ? readOfflineRoster(tripId) : []);
+      /* unavailable storage */
     }
+    return fresh(initialPlayers);
   });
   const [name, setName] = useState(""),
     [error, setError] = useState("");
@@ -101,7 +124,7 @@ export function OnePhoneNight({
     if (p) return setError(p);
     if (n.players.some((x) => normalizeName(x) === normalizeName(v)))
       return setError("That name is already playing.");
-    if (n.players.length >= 10) return setError("Up to 10 players.");
+    if (n.players.length >= limit) return setError(t("gameNight.maxPlayers", { count: limit }));
     setN((s) => ({ ...s, players: [...s.players, v], scores: [...s.scores, 0] }));
     setName("");
     setError("");
@@ -185,9 +208,11 @@ export function OnePhoneNight({
         <p className="eyebrow text-blue mt-5">ONE-PHONE GAME NIGHT</p>
         <h1 className="font-display text-3xl font-extrabold mt-1">Who's Playing?</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          {tripId
-            ? "2–10 players. Names and scores stay on this device; another device cannot recover them."
-            : "2–10 players. Pass the phone around — nothing is saved to any account."}
+          {windowSeatHost
+            ? t("gameNight.windowSeatPlayers", { count: limit })
+            : tripId
+              ? "2–10 players. Names and scores stay on this device; another device cannot recover them."
+              : "2–10 players. Pass the phone around — nothing is saved to any account."}
         </p>
         <form
           className="mt-5 flex gap-2"
@@ -211,7 +236,7 @@ export function OnePhoneNight({
             type="submit"
             variant="playful"
             className="min-h-12"
-            disabled={n.players.length >= 10}
+            disabled={n.players.length >= limit}
           >
             <Plus /> Add
           </Button>
@@ -235,20 +260,22 @@ export function OnePhoneNight({
                 className="size-8 rounded-full object-cover"
               />
               {p}
-              <button
-                type="button"
-                aria-label={`Remove ${p}`}
-                className="min-h-8 min-w-8 grid place-items-center text-muted-foreground"
-                onClick={() =>
-                  setN((s) => ({
-                    ...s,
-                    players: s.players.filter((_, j) => j !== i),
-                    scores: s.scores.filter((_, j) => j !== i),
-                  }))
-                }
-              >
-                <X size={16} />
-              </button>
+              {(!windowSeatHost || i > 0) && (
+                <button
+                  type="button"
+                  aria-label={`Remove ${p}`}
+                  className="min-h-8 min-w-8 grid place-items-center text-muted-foreground"
+                  onClick={() =>
+                    setN((s) => ({
+                      ...s,
+                      players: s.players.filter((_, j) => j !== i),
+                      scores: s.scores.filter((_, j) => j !== i),
+                    }))
+                  }
+                >
+                  <X size={16} />
+                </button>
+              )}
             </span>
           ))}
         </div>
