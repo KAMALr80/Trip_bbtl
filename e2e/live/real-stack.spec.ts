@@ -41,7 +41,12 @@ test("an invite link survives sign-in, and Join room adds the player", async ({ 
 
 test("a shared guide opens without signing in (M3-12)", async ({ page }) => {
   await page.goto("/guide/5eed5eed5eed5eed5eed5eed");
-  await expect(page.getByRole("heading", { name: /Lisbon Crew/ })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Your guide to Lisbon, Portugal", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/^Lisbon Crew · [A-Z][a-z]{2} \d{1,2}, \d{4} – [A-Z][a-z]{2} \d{1,2}, \d{4}$/),
+  ).toBeVisible();
   await expect(page.getByText("Pastel de nata by the river, still warm.")).toBeVisible();
   // Names stay hidden until the player opts in (R-355).
   await expect(page.getByText(/^by /)).toHaveCount(0);
