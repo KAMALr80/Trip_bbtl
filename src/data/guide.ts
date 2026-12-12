@@ -141,3 +141,29 @@ export function useGuideActions(tripId: string) {
       ]),
   });
 }
+
+export function useCulturePostcardHeart(token: string, userId: string | undefined) {
+  const queryClient = useQueryClient();
+  const queryKey = ["culture-postcard-heart", token, userId] as const;
+  const reaction = useQuery({
+    queryKey,
+    enabled: !!userId,
+    queryFn: async () => {
+      const { data, error } = await rpc("my_culture_postcard_heart", { p_token: token });
+      if (error) throw error;
+      return data;
+    },
+  });
+  const setHeart = useMutation({
+    mutationFn: async (heart: boolean) => {
+      const { data, error } = await rpc("heart_culture_postcard", {
+        p_token: token,
+        p_heart: heart,
+      });
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: (heart) => queryClient.setQueryData(queryKey, heart),
+  });
+  return { reaction, setHeart };
+}

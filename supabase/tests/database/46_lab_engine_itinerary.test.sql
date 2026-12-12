@@ -14,7 +14,7 @@ CREATE FUNCTION pg_temp.id(p text) RETURNS uuid LANGUAGE sql AS $$ SELECT id FRO
 
 SELECT tests.authenticate_as(tests.user_id('founder'));
 INSERT INTO ids SELECT 'trip', public.lab_engine_create('trip', 'crew', 3, 4);
-INSERT INTO ids SELECT 'home', public.lab_engine_create('explore_culture', 'solo', 1, 3);
+INSERT INTO ids SELECT 'home', public.lab_engine_create('show_culture', 'solo', 1, 3);
 SELECT tests.clear_authentication();
 
 SELECT is((SELECT jsonb_array_length(days) FROM public.trip_itineraries WHERE trip_id = pg_temp.id('trip')),

@@ -123,7 +123,7 @@
     },
     "window_seat": {
       "name": "Window Seat",
-      "line": "Travel solo, or with a crew of up to 4."
+      "line": "Travel solo, or with up to 3 friends (4 in all), on the app or off it."
     },
     "explore_culture": {
       "name": "Explore a Culture",
@@ -131,7 +131,7 @@
     },
     "show_culture": {
       "name": "Show Your Culture",
-      "line": "Share your own culture with your crew."
+      "line": "Share your own culture, just you or with a crew who shares it."
     },
     "game_night": {
       "name": "Game Night",
@@ -145,7 +145,8 @@
     },
     "crew": {
       "name": "My crew (on the app)",
-      "line": "Everyone plays on their own phone and joins with the trip code."
+      "line": "Everyone plays on their own phone and joins with the trip code.",
+      "sameCulture": "Invite friends who share your culture. They join with the trip code and play on their own phones."
     },
     "offline": {
       "name": "Friends off the app",
@@ -206,6 +207,8 @@
       "pickZone": "Pick the trip time zone",
       "zoneAsk": "This place has more than one time zone. Which one is the trip in?",
       "travelerTitle": "What kind of traveler are you?",
+      "travelerTitleCrew": "What kind of travelers is your crew? (optional)",
+      "travelerHintCrew": "Pick up to {{max}}. Your crew's daily quests and journal prompts lean toward them.",
       "travelerHint": "Pick 1 or {{max}}. Your daily quests and journal prompts follow your style."
     },
     "preflight": {
@@ -226,7 +229,7 @@
       "nightTime": "Time",
       "callLink": "Call link (optional)",
       "secondLink": "2nd link for a split call (optional)",
-      "noNights": "Pick at least one Pre-Flight day to add call nights."
+      "noNights": "Call nights need at least 2 Pre-Flight days, so the crew can prepare Quest 1."
     },
     "season": {
       "title": "Trip Season",
@@ -250,6 +253,7 @@
       "offlineTitle": "Who's playing with you?",
       "offlineHint": "First names only. They stay on this phone and nothing is saved for them.",
       "offlineName": "Friend's first name",
+      "offlineLimit": "Up to {{count}} friends, {{total}} with you.",
       "addName": "Add",
       "removeName": "Remove {{name}}",
       "soloTitle": "You're all set",
@@ -268,7 +272,8 @@
       "tooLong": "This room runs {{min}} to {{max}} days.",
       "minorsParty": "Trips with players under 18 can't use the party vibe.",
       "tripTz": "Pick the trip time zone.",
-      "preflight": "Pre-Flight can be 0 to 10 days.",
+      "preflight": "Pick 1 to 7 Pre-Flight days, or Skip.",
+      "callNightMinDays": "Call nights need at least 2 Pre-Flight days. Add days or remove the call nights.",
       "callNightTime": "Pick a day and time for each call night.",
       "callNightWindow": "Call nights happen during Pre-Flight, before takeoff day.",
       "callNightPast": "Call nights need to be in the future.",
@@ -381,6 +386,9 @@
     "close": "Close"
   },
   "gameNight": {
+    "host": "Creator",
+    "maxPlayers": "Up to {{count}} players.",
+    "windowSeatPlayers": "2–{{count}} players, including the creator. Names and scores stay on this phone.",
     "line": "Game Night · free, just for fun · no points or crowns",
     "localWinTitle": "Game Night winner!",
     "localWinLabel": "Game Night winner",
@@ -397,6 +405,8 @@
   "daily": {
     "discovery": "Daily Discovery",
     "card": "Daily Card",
+    "learn": "Learn card · 1 pt",
+    "gotIt": "Got it",
     "questionDay": "Question day · 1–2 pts",
     "tip": "Today's tip",
     "cardHint": "One quick challenge a day · 1–2 pts",
@@ -410,6 +420,21 @@
     "played": "Played today · a new one tomorrow",
     "viewOnly": "Players answer this one",
     "error": "That didn't work: {{reason}}"
+  },
+  "answer": {
+    "label": "Answer card · 1 pt",
+    "yours": "Your answer",
+    "hint": "Post yours to see the crew's answers",
+    "post": "Post my answer",
+    "posting": "Posting…",
+    "board": "Today's answers",
+    "you": "You",
+    "react": "React",
+    "heart_one": "Heart · {{count}}",
+    "heart_other": "Hearts · {{count}}",
+    "laugh_one": "Laugh · {{count}}",
+    "laugh_other": "Laughs · {{count}}",
+    "alone": "The crew's answers show up here as they post. The most-reacted answer of the day gets +2."
   },
   "crewCheck": {
     "title": "Crew Check",
@@ -456,6 +481,7 @@
     "opening": "Opening…",
     "sealedNow": "Sealed · tap to open",
     "speedHint": "Open within 3 hours of the drop for +5",
+    "finaleHint": "No call night this time: present it at the crowning night.",
     "share": "Share it with the crew",
     "keepSecret": "Keep it a surprise",
     "shared": "Shared with the crew",
@@ -509,6 +535,15 @@
     },
     "notYet": "Not crowned yet",
     "noCrown": "No crown this season",
+    "tie": {
+      "title": "It's a tie!",
+      "body": "{{names}} have {{points}} pts each. Play rock, paper, scissors, best of three, live at the game night.",
+      "captain": "Then tap who won:",
+      "waiting": "The Captain taps the winner.",
+      "won": "{{name}} won",
+      "confirm": "Crown {{name}}? This can't be changed.",
+      "broken": "Won the tie-break"
+    },
     "points": "Points",
     "placeLabel": "Place",
     "crowns": "Crowns",
@@ -551,7 +586,12 @@
     "nextLine": "Bingo, Scavenger Hunt, Speed or Photo Challenge, the same game for the whole crew. About one every 2–3 days on a random day, open for 24 hours.",
     "upNowLine": "Whole crew · ends {{time}}",
     "upNowOpen": "Whole crew · open now",
-    "upNowPoints": "10–33 pts"
+    "upNowPoints": "10–33 pts",
+    "done": "Done ✓",
+    "scoredSolo": "Scored when the drop closes. Playing solo, your photos count on the honor system.",
+    "nextLineSolo": "Bingo, Scavenger Hunt, Speed or Photo Challenge, just for you. About one every 2–3 days on a random day, open for 24 hours.",
+    "nextLineHome": "Bingo or Scavenger Hunt, the same game for the whole crew, done at home, in your neighborhood or at a local store. About one every 2–3 days on a random day, open for 24 hours.",
+    "nextLineHomeSolo": "Bingo or Scavenger Hunt, done at home, in your neighborhood or at a local store. About one every 2–3 days on a random day, open for 24 hours."
   },
   "journey": {
     "eyebrow": "YOUR JOURNEY · TWO SEPARATE CROWNS",
@@ -598,17 +638,29 @@
     "sharePhotos": "Show my photos",
     "privacyHint": "Off until you turn them on. Photos never show publicly in trips with players under 18.",
     "publish": "Share a read-only link",
+    "publishPostcard": "Share postcard link",
     "unpublish": "Stop sharing",
     "copy": "Copy link",
     "copied": "Link copied",
     "shared": "Shared · anyone with the link can read it",
     "leaderOnly": "The Captain or Co-Captain shares the guide.",
     "back": "Back",
-    "publicTitle": "{{title}} · travel guide",
+    "publicTitle": "Your guide to {{place}}",
+    "publicTitleNoPlace": "Your travel guide",
     "publicShowcase": "{{title}} · showcase",
     "publicMissing": "This guide isn't shared right now.",
+    "postcardHeart": "Heart this postcard",
+    "postcardHeartError": "Could not load or save your reaction.",
+    "postcardSignIn": "Sign in to TripJunkies.",
+    "postcardReopen": "Then reopen this link to react to the postcard.",
     "publicFooter": "Made with TripJunkies™",
-    "error": "That didn't work: {{reason}}"
+    "error": "That didn't work: {{reason}}",
+    "rating_one": "Rated the day {{count}} star",
+    "rating_other": "Rated the day {{count}} stars"
+  },
+  "arcade": {
+    "themeLabel": "Theme (optional)",
+    "themePlaceholder": "A place or culture, like Japan or Lisbon"
   },
   "offline": {
     "title": "Offline",
@@ -961,7 +1013,58 @@
       "alcohol": "Mentions alcohol",
       "active": "On (can be dealt)",
       "reviewed": "Reviewed",
-      "note": "Review note"
+      "note": "Review note",
+      "layer": "Culture layer",
+      "taskType": "Task type"
+    },
+    "aiDraftTag": "AI draft",
+    "approve": "Approve",
+    "gen": {
+      "title": "Write drafts with AI",
+      "intro": "Drafts are saved switched off and wait here for review. Approve one to let trips be dealt it; until then trips keep playing the starter content.",
+      "room": "Room",
+      "rooms": {
+        "trip": "Trip",
+        "window_seat": "Window Seat",
+        "explore_culture": "Explore a Culture",
+        "show_culture": "Show Your Culture"
+      },
+      "culture": "Culture (at home)",
+      "destination": "Destination",
+      "phase": "Phase",
+      "phases": {
+        "upcoming": "Before Pre-Flight",
+        "preflight": "Pre-Flight",
+        "takeoff": "Takeoff",
+        "trip_season": "Trip Season",
+        "baggage_claim": "Baggage Claim"
+      },
+      "day": "Day",
+      "vibes": {
+        "family": "Family",
+        "chill": "Chill",
+        "party": "Party"
+      },
+      "groupSize": "Group size",
+      "travelerType": "Traveler type",
+      "count": "How many",
+      "focuses": "Focuses (up to 4)",
+      "under18": "Someone is under 18",
+      "all21": "Everyone is 21+",
+      "rules": "Every draft is checked before it's saved: the shared content rules, no drinks (cards go to the whole crew), no cooking or supplies in trip rooms, at-home tasks doable at home or a local store, one or two sentences.",
+      "submit": "Write drafts",
+      "writing": "Writing…",
+      "retry": "Try again",
+      "done": "Saved {{added}} drafts to review below ({{rejected}} refused by the checks, {{duplicates}} already in the library).",
+      "running": "These drafts are already being written. Check the list in a minute.",
+      "fallback": {
+        "unavailable": "AI isn't set up here, so nothing was written. Trips keep playing the starter content.",
+        "budget": "AI ideas are taking a break (switched off or today's limit reached). Trips keep playing the starter content.",
+        "timeout": "The AI took too long, so nothing was saved. Trips keep playing the starter content.",
+        "error": "The AI couldn't answer, so nothing was saved. Trips keep playing the starter content.",
+        "invalid": "Nothing the AI wrote passed the checks, so nothing was saved. Try different inputs.",
+        "archived": "This trip is archived, so nothing was written."
+      }
     }
   },
   "captainTools": {
@@ -1038,5 +1141,28 @@
     "crew": "The crew",
     "openProfile": "Open {{name}}'s profile",
     "crewOnly": "The postcard, photos and answers stay with this trip's crew."
+  },
+  "windowSeat": {
+    "rateDay": "Rate your day",
+    "rateHint": "1 to 5 stars. Only you see it here; it goes into the trip guide like a journal entry.",
+    "rated_one": "You rated today {{count}} star. Tap to change it.",
+    "rated_other": "You rated today {{count}} stars. Tap to change it.",
+    "stars_one": "{{count}} star",
+    "stars_other": "{{count}} stars",
+    "quickTitle": "Quick cards",
+    "quick": "Quick card {{n}} of {{of}}",
+    "quickDone": "Done ✓ · quick cards are just for fun, no points"
+  },
+  "teach": {
+    "label": "Teach it",
+    "yours": "Your fact",
+    "hintSolo": "One or two sentences. Only you can see it.",
+    "hintCrew": "One or two sentences. Your crew sees it once you post.",
+    "post": "Post my fact",
+    "save": "Save",
+    "edit": "Edit my fact",
+    "board": "What the crew taught today",
+    "alone": "You're the first to teach today. The crew's facts show up here as they post.",
+    "private": "Only you can see this. It stays out of the shared trip guide."
   }
 }

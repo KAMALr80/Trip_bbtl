@@ -44,7 +44,9 @@ test("a Captain sets up a trip to Bali in five screens", async ({ page }) => {
   await next(page);
 
   await expect(page.getByRole("heading", { name: "Pre-Flight" })).toBeVisible();
-  await page.getByRole("button", { name: "More days" }).click();
+  // 1–7 days or Skip; a call night needs 2+ days (Dec 2026 add-on).
+  await expect(page.getByText("1 day", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add a call night" })).toHaveCount(0);
   await page.getByRole("button", { name: "More days" }).click();
   await page.getByRole("button", { name: "Add a call night" }).click();
   await page.getByLabel("Call link (optional)").fill("https://meet.example/bali");
@@ -129,7 +131,7 @@ test("a solo player says what kind of traveler they are (R-351, founder review)"
     trip: sampleTrip,
     rpc: { create_trip_v2: sampleTrip.id },
   });
-  await page.goto("/trips/new?room=trip&country=PT");
+  await page.goto("/trips/new?room=window_seat&country=PT");
   await page.getByRole("radio", { name: /Just me/ }).click();
   await next(page);
   await expect(page.getByRole("heading", { name: "Where to?" })).toBeVisible();
@@ -163,4 +165,24 @@ test("a solo player says what kind of traveler they are (R-351, founder review)"
     calls.find((c) => c.fn === "create_trip_v2")?.body as { p_setup: Record<string, unknown> }
   ).p_setup;
   expect(setup).toMatchObject({ playMode: "solo", travelerTypes: ["foodie", "explorer"] });
+});
+
+test("each room offers the ways to play from the Dec 2026 room table (PDF p.3, Q39)", async ({
+  page,
+}) => {
+  await signInWithMockBackend(page);
+  const offered: Record<string, string[]> = {};
+  for (const room of ["trip", "window_seat", "explore_culture", "show_culture", "game_night"]) {
+    await page.goto(`/trips/new?room=${room}`);
+    const group = page.getByRole("radiogroup", { name: "Who's playing in this room?" });
+    await expect(group).toBeVisible();
+    offered[room] = (await group.getByRole("radio").allInnerTexts()).map((s) => s.split("\n")[0]!);
+  }
+  expect(offered).toEqual({
+    trip: ["My crew (on the app)"],
+    window_seat: ["Just me", "My crew (on the app)", "Friends off the app"],
+    explore_culture: ["My crew (on the app)"],
+    show_culture: ["Just me", "My crew (on the app)"],
+    game_night: ["My crew (on the app)", "Friends off the app"],
+  });
 });

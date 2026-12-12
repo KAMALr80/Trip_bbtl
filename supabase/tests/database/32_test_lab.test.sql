@@ -18,8 +18,8 @@ SELECT throws_like($$SELECT public.lab_engine_create('trip', 'crew', 3, 4)$$, 'T
 
 SELECT tests.authenticate_as(tests.user_id('founder'));
 INSERT INTO ids SELECT 'crew', public.lab_engine_create('trip', 'crew', 3, 4);
-INSERT INTO ids SELECT 'home', public.lab_engine_create('explore_culture', 'solo', 1, 3);
-SELECT throws_like($$SELECT public.lab_engine_create('window_seat', 'offline', 1, 3)$$, 'This room has no "offline" mode', 'room × mode checked');
+INSERT INTO ids SELECT 'home', public.lab_engine_create('show_culture', 'solo', 1, 3);
+SELECT throws_like($$SELECT public.lab_engine_create('trip', 'solo', 1, 3)$$, 'This room has no "solo" mode', 'room × mode checked (Q39: Going on a Trip is crew only)');
 SELECT tests.clear_authentication();
 SELECT is((SELECT count(*)::int FROM public.trip_members WHERE trip_id = pg_temp.id('crew') AND status = 'approved'), 3,
           'a crew sandbox: the founder and two bots');

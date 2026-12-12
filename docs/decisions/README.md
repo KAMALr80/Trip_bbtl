@@ -14,5 +14,8 @@ New decisions go here as short records, `NNN-title.md`: context → decision →
 Records:
 
 - [001 · Host the web app on Vercel](001-hosting-on-vercel.md) (Nov 12, 2026)
+- [002 · Founder Flow Add-on, Phase 1](002-flow-addon-phase1.md) (Dec 11, 2026)
+- [003 · Founder Flow Add-on, Phase 2](003-flow-addon-phase2.md) (Dec 12, 2026)
+- [004 · Founder Flow Add-on, Phase 3](004-flow-addon-phase3.md) (Dec 12, 2026)
 
 History from the Lovable build (round plans, the old roadmap) is archived in [`../history/`](../history/).

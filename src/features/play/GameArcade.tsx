@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { displayGameTitle, arcadeGameType } from "@/lib/display-game-title";
 import { premadeAvatars, buddyAvatars } from "@/lib/player-cards";
 import { arcadeMix } from "@/lib/arcade-mix.functions";
+import { arcadeThemeMax } from "@/lib/arcade-theme";
 import { friendlyError } from "@/lib/friendly-error";
 import { useOffline } from "@/data/offline/status";
 import { t } from "@/i18n";
@@ -550,6 +551,7 @@ export function GameArcade({
     [mixError, setMixError] = useState(""),
     [mixBusy, setMixBusy] = useState(false),
     [creditTrip, setCreditTrip] = useState(activeTripId ?? trips[0]?.id ?? "");
+  const [mixTheme, setMixTheme] = useState("");
   const [mixUsed, setMixUsed] = useState(0);
   const [practiceOn, setPracticeOn] = useState(false); // hub Practice toggle: local prompts only, no AI tile
   const [practice, setPractice] = useState(() => shuffledPractice(0));
@@ -618,7 +620,9 @@ export function GameArcade({
     setMixBusy(true);
     setMixError("");
     try {
-      setMixed(await arcadeMix({ data: { tripId: creditTrip || null } }));
+      setMixed(
+        await arcadeMix({ data: { tripId: creditTrip || null, theme: mixTheme.trim() || null } }),
+      );
     } catch (e) {
       const m = (e as Error)?.message ?? "";
       if (m.includes("LEADER_ONLY") || m.includes("OUT_OF_CREDITS")) showOutOfCredits();
@@ -786,6 +790,17 @@ export function GameArcade({
                   </select>
                 </label>
               )}
+              {/* Dec 2026 add-on: an optional place or culture theme for the mix. */}
+              <label className="block mt-4 text-sm font-bold">
+                {t("arcade.themeLabel")}
+                <input
+                  className="mt-1 w-full min-h-11 rounded-xl border border-border bg-card px-3 font-normal"
+                  value={mixTheme}
+                  maxLength={arcadeThemeMax}
+                  placeholder={t("arcade.themePlaceholder")}
+                  onChange={(e) => setMixTheme(e.target.value)}
+                />
+              </label>
               <p className={`mt-3 text-sm font-bold ${mixChip[1]}`}>{mixChip[0]}</p>
               <Button
                 variant="playful"

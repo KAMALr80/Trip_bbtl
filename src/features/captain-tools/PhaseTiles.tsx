@@ -11,6 +11,7 @@ import { PostcardCaptainTile } from "@/features/postcard/PostcardCaptainTile";
 import { PreflightScreen, SeasonScreen } from "@/features/setup/WizardScreens";
 import {
   problem,
+  savedPreflight,
   toSetupPayload,
   tripToDraft,
   type SetupDraft,
@@ -41,7 +42,11 @@ export function PhaseTiles({
   const [message, setMessage] = useState("");
   const now = tripPhase(trip).phase;
   const b = phaseBoundaries(tripPhaseInput(trip));
-  const ctx = { homeTz: trip.home_timezone, now: Date.now() };
+  const ctx = {
+    homeTz: trip.home_timezone,
+    now: Date.now(),
+    saved: savedPreflight(trip, nights),
+  };
   const room = roomOf(trip.room);
   const name = (id: TileId) =>
     id === "takeoff" && room.atHome ? t("phases.homeMissions") : t(`phases.${id}`);
@@ -80,7 +85,7 @@ export function PhaseTiles({
       const payload = toSetupPayload(draft, { ...ctx, destination: trip.destination });
       if (step === 3) {
         // Pre-Flight first, so nights in newly added days fit; if shrinking it would leave a night
-        // outside, save the nights first and try again.
+        // outside (or below the 2 days a call night needs), save the nights first and try again.
         const setDays = () =>
           rpc("set_preflight", {
             p_trip: trip.id,
@@ -88,7 +93,11 @@ export function PhaseTiles({
             p_skipped: payload.preflightSkipped,
           });
         const first = await setDays();
-        if (first.error && !/outside Pre-Flight/.test(first.error.message)) throw first.error;
+        if (
+          first.error &&
+          !/outside Pre-Flight|need at least \d+ Pre-Flight days/.test(first.error.message)
+        )
+          throw first.error;
         await setCallNights(trip.id, payload.callNights);
         if (first.error) {
           const { error } = await setDays();

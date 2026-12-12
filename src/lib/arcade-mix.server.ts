@@ -1,28 +1,22 @@
 import { aiRequestLimits, getAiModel } from "@/integrations/ai/index.server";
 import { generateText } from "ai";
+import { arcadeMixRequest } from "./arcade-theme";
+import { safeContent } from "./content-rules";
 
-export async function generateArcadeMix() {
+/** One Mix It Up sample game, optionally themed on a place or culture (see arcade-theme.ts). */
+export async function generateArcadeMix(theme: string | null = null) {
   const ai = getAiModel();
   if (!ai) throw new Error("AI mixes are unavailable right now. Try the sample cards instead.");
+  const { instructions, content } = arcadeMixRequest(theme);
   const result = await generateText({
     ...aiRequestLimits(),
     model: ai.model,
-    instructions:
-      "Make a single playful, clean, all-ages three-part sample game using only the supplied prompts: Talk Cards (ask one supplied question), Do Wheel (use one supplied action), Show Vote (use a supplied vote). You may reorder and connect, but do not invent new game mechanics, personal facts, drinking or adult content. Return three numbered short lines. No markdown.",
-    messages: [
-      {
-        role: "user",
-        content: JSON.stringify([
-          "What is one thing a friend might still get wrong about you?",
-          "Tell a story in three emojis in twenty seconds",
-          "Who told the funniest story? Vote secretly and reveal.",
-          "Never have I ever packed the night before a trip",
-          "Draw your dream breakfast; let your squad guess",
-          "Find a tiny detail nearby and share its story",
-        ]),
-      },
-    ],
+    instructions,
+    messages: [{ role: "user", content }],
     providerOptions: { openai: { store: false } },
   });
-  return { text: result.text.slice(0, 700), usage: result.usage, modelId: ai.modelId };
+  const text = result.text.slice(0, 700);
+  // A themed mix is checked like other generated content; the plain mix is unchanged.
+  if (theme && !safeContent(text)) throw new Error("That mix didn't come out right. Try again.");
+  return { text, usage: result.usage, modelId: ai.modelId };
 }

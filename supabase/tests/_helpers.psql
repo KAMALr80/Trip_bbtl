@@ -97,6 +97,17 @@ BEGIN
   RETURN v_id;
 END $$;
 
+-- A trip saved before the Dec 2026 room table (Q39) in a mode its room no longer offers, e.g. a solo
+-- Going on a Trip. trips_room_rules refuses such a mode for new trips and mode changes, so the old
+-- row is made directly with that one trigger off; every other trigger (replanning) still runs.
+CREATE OR REPLACE FUNCTION tests.set_legacy_mode(p_trip uuid, p_mode text)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  ALTER TABLE public.trips DISABLE TRIGGER trips_room_rules;
+  UPDATE public.trips SET play_mode = p_mode WHERE id = p_trip;
+  ALTER TABLE public.trips ENABLE TRIGGER trips_room_rules;
+END $$;
+
 -- Add an approved member directly (role: player | co_captain).
 CREATE OR REPLACE FUNCTION tests.add_member(p_trip uuid, p_user uuid, p_role text DEFAULT 'player',
                                             p_status text DEFAULT 'approved')

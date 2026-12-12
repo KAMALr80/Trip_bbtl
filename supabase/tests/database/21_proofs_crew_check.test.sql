@@ -94,7 +94,7 @@ SELECT throws_like($$SELECT public.approve_proof((SELECT id FROM ids WHERE k = '
                    'and leaders check it instead');
 SELECT tests.clear_authentication();
 
-UPDATE public.trips SET play_mode = 'solo' WHERE id = (SELECT id FROM ids WHERE k = 'trip');
+SELECT tests.set_legacy_mode((SELECT id FROM ids WHERE k = 'trip'), 'solo');  -- a solo Going on a Trip saved before Q39
 SELECT tests.authenticate_as(tests.user_id('cap'));
 INSERT INTO ids SELECT 'solo', public.submit_proof(pg_temp.item('showcase', 'cap'), NULL, 'Done!');
 SELECT is((SELECT crew_status FROM public.proofs WHERE id = (SELECT id FROM ids WHERE k = 'solo')), 'not_needed', 'solo self-honors (R-414)');

@@ -5,7 +5,7 @@
 -- until someone reviews it and adds it to the list here: that's the point.
 BEGIN;
 \ir ../_helpers.psql
-SELECT plan(25);
+SELECT plan(26);
 
 SELECT tests.create_user(h, 30) FROM unnest(ARRAY['owner', 'cocap', 'crew', 'crew2', 'pending', 'outsider']) h;
 
@@ -189,11 +189,13 @@ SELECT is(pg_temp.passed('pending', ARRAY['captain_status', 'dismiss_join_declin
             'my_preview_shared', 'my_trip_feedback_done', 'pending_count', 'player_card_read', 'player_profile', 'seat_status',
             'set_trip_hidden', 'trip_peek', 'trip_pot', 'trip_squad_messages']),
           NULL, 'a pending player can only leave or hide the trip');
-SELECT is(pg_temp.passed('crew', ARRAY['ai_credit_status', 'dismiss_join_decline', 'at_home_mvp', 'at_home_plan', 'captain_status', 'crew_check', 'games_live',
+-- answer_board (Dec 2026) shows a member only what they've earned by posting that day; empty here.
+-- my_ws_ratings and teach_it_board (Dec 2026, C2/C3) return only the caller's own rows, plus a crew's posted facts.
+SELECT is(pg_temp.passed('crew', ARRAY['ai_credit_status', 'answer_board', 'dismiss_join_decline', 'at_home_mvp', 'at_home_plan', 'captain_status', 'crew_check', 'games_live',
             'home_day_scores', 'is_trip_member', 'leave_trip', 'member_stamp_badges', 'mix_ai_quota', 'my_credits', 'my_preview_shared',
-            'my_schedule', 'my_trip_feedback_done', 'open_live', 'pending_count', 'player_card_read', 'player_profile', 'postcard_info',
+            'my_schedule', 'my_trip_feedback_done', 'my_ws_ratings', 'open_live', 'pending_count', 'player_card_read', 'player_profile', 'postcard_info',
             'preview_ten_day_drops', 'season_info', 'season_timing', 'seat_status', 'set_guide_prefs', 'set_song_disc', 'set_trip_hidden',
-            'solo_goal', 'trip_guide', 'trip_peek', 'trip_phase', 'trip_photos', 'trip_pot', 'trip_price', 'trip_roster',
+            'solo_goal', 'teach_it_board', 'trip_guide', 'trip_peek', 'trip_phase', 'trip_photos', 'trip_pot', 'trip_price', 'trip_roster',
             'trip_season_started', 'trip_squad_messages', 'trip_standings', 'weekly_question_status', 'wrapup_board']),
           NULL, 'a crew member runs only member-level functions');
 SELECT is((SELECT string_agg(name, ', ' ORDER BY name) FROM results c
@@ -221,6 +223,7 @@ SELECT is((SELECT count(*)::int FROM public.proofs WHERE user_id = tests.user_id
 SELECT is((SELECT count(*)::int FROM public.push_subscriptions WHERE user_id = tests.user_id('crew'))
           + (SELECT count(*)::int FROM public.player_private WHERE user_id = tests.user_id('crew')), 0, 'or their push addresses and private details');
 SELECT throws_ok($$SELECT * FROM public.notification_queue$$, '42501', NULL, 'or anyone''s queued reminders');
+SELECT throws_ok($$SELECT * FROM public.answer_card_answers$$, '42501', NULL, 'or Answer card answers, only through answer_board (Dec 2026)');
 
 -- ---------------------------------------------------------------- forged roles and IDs (scenario 12)
 SELECT tests.authenticate_as(tests.user_id('outsider'));

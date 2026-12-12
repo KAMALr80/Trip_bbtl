@@ -1,7 +1,7 @@
 // The trip's guide (M3-12, R-354, R-355): every journal entry and approved quest photo, day by day.
 // A Window Seat crew of up to 4 shares one; a solo at-home room uses it as the finale showcase page
-// (M3-13, R-365). Leaders can share it as a read-only link; each player decides whether their name
-// and photos show there (off by default).
+// (M3-13, R-365). Leaders can share a link; each player decides whether their name and photos show
+// there (off by default). Signed-in recipients can heart a published Show Your Culture postcard.
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useGuideActions, useGuidePrefs, useGuideState, useTripGuide } from "@/data/guide";
@@ -43,7 +43,25 @@ export function GuideDays({ items, startDate }: { items: GuideItem[]; startDate:
           {items
             .filter((i) => i.day === d)
             .map((i, n) =>
-              i.kind === "photo" ? (
+              // Window Seat day ratings (C2, Dec 2026): stars, named like journal entries.
+              i.kind === "rating" ? (
+                <p
+                  key={n}
+                  className="mt-3 text-sm"
+                  aria-label={t("guide.rating", { count: Number(i.body) || 0 })}
+                >
+                  <span aria-hidden="true">
+                    {"★".repeat(Number(i.body) || 0)}
+                    {"☆".repeat(Math.max(0, 5 - (Number(i.body) || 0)))}
+                  </span>
+                  {i.author && (
+                    <span className="text-xs text-muted-foreground">
+                      {" "}
+                      · {t("guide.by", { name: i.author })}
+                    </span>
+                  )}
+                </p>
+              ) : i.kind === "photo" ? (
                 i.photoUrl && (
                   <figure key={n} className="mt-3">
                     <img
@@ -165,7 +183,9 @@ export function TripGuide({
                 disabled={act.isPending}
                 onClick={() => act.mutate({ type: "publish", publish: !link })}
               >
-                {link ? t("guide.unpublish") : t("guide.publish")}
+                {link
+                  ? t("guide.unpublish")
+                  : t(trip.room === "show_culture" ? "guide.publishPostcard" : "guide.publish")}
               </Button>
             </div>
           ) : (

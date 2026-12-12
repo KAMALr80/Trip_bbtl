@@ -7,7 +7,8 @@ SELECT plan(8);
 SELECT tests.create_user('cap', 30);
 CREATE FUNCTION pg_temp.setup(p_mode text, p_extra jsonb DEFAULT '{}') RETURNS jsonb LANGUAGE sql AS $$
   SELECT jsonb_build_object(
-    'room', 'trip', 'playMode', p_mode, 'name', 'Lisbon Solo', 'destination', 'Lisbon, Portugal',
+    -- Solo is a Window Seat since the Dec 2026 room table (Q39); a crew is a Going on a Trip.
+    'room', CASE WHEN p_mode = 'solo' THEN 'window_seat' ELSE 'trip' END, 'playMode', p_mode, 'name', 'Lisbon Solo', 'destination', 'Lisbon, Portugal',
     'country', 'PT', 'city', 'Lisbon', 'startDate', current_date + 20, 'endDate', current_date + 23,
     'preflightDays', 0, 'vibe', 'chill', 'homeTz', 'UTC', 'tripTz', 'Europe/Lisbon',
     'crowningAt', ((current_date + 23) + time '12:00') AT TIME ZONE 'Europe/Lisbon',
@@ -40,8 +41,8 @@ SELECT throws_ok($$UPDATE public.trips SET traveler_types = ARRAY['astronaut'] W
 
 -- A fresh journal prompt for foodies and one for night owls: a foodie's trip gets a foodie prompt.
 INSERT INTO public.content_items (kind, rooms, modes, vibe, body)
-VALUES ('journal_prompt', '{trip}', '{solo,trip}', 'foodie', 'Rate today''s best bite from 1 to 10.'),
-       ('journal_prompt', '{trip}', '{solo,trip}', 'night_owl', 'Where did the night take you?');
+VALUES ('journal_prompt', '{trip,window_seat}', '{solo,trip}', 'foodie', 'Rate today''s best bite from 1 to 10.'),
+       ('journal_prompt', '{trip,window_seat}', '{solo,trip}', 'night_owl', 'Where did the night take you?');
 UPDATE public.trips SET traveler_types = ARRAY['foodie'] WHERE id = pg_temp.id('solo');
 SELECT is((SELECT vibe FROM public.content_items
            WHERE id = trip_private.pick_content(pg_temp.id('solo'), 'journal_prompt', NULL, 'seed-1')),

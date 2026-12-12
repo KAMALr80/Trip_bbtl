@@ -247,7 +247,7 @@ Today `trips` has about 60 columns accumulated across rule generations. Proposed
 | `destination, passport_country, passport_state, passport_city` **+ `dest_lat, dest_lng, dest_place_id`** | place + stamp classification |
 | **`cultures text[]`, `focuses text[]`** | R-202 culture to explore (+ optional 2nd), R-361 focuses |
 | `start_date, end_date` | trip / experience days |
-| **`preflight_days smallint`** (0–10) + **`preflight_skipped bool`** | replaces `game_start`, `schedule_every`, `game_plan`, `season_rule` |
+| **`preflight_days smallint`** (1–7 for new trips, R-101; trips saved with 8–10 keep them) + **`preflight_skipped bool`** | replaces `game_start`, `schedule_every`, `game_plan`, `season_rule` |
 | `home_timezone, trip_timezone` | keep |
 | **`arrived_at`** (rename `departure_confirmed_at`), **`arrived_by`** | R-103 |
 | **`crowning_at`, `crowning_place`, `crowning_call_link`** | replaces `finale_at`, `finale_place`, `finale_format` |

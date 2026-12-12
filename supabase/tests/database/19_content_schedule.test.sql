@@ -73,13 +73,16 @@ SELECT is((SELECT count(*)::int FROM public.trip_schedule s JOIN public.content_
            WHERE s.trip_id = (SELECT id FROM ids WHERE k = 'japan') AND NOT ('at_home' = ANY (c.modes))),
           0, 'an at-home Japan trip never gets an at-a-place item (R-007)');
 SELECT is(pg_temp.n('japan', 'home_mission'), 3, 'at home: Home Missions instead of Airport Missions');
-SELECT is(pg_temp.n('japan', 'surprise_drop'), 0, 'no Surprise Drops at home');
+-- Dec 2026, C1 (decision 004): at home too, Bingo or a Scavenger Hunt only.
+SELECT ok((SELECT count(*) = 1 AND bool_and(variant IN ('bingo', 'scavenger')) FROM public.trip_schedule
+           WHERE trip_id = (SELECT id FROM ids WHERE k = 'japan') AND kind = 'surprise_drop'),
+          'at home: a Surprise Drop is Bingo or a Scavenger Hunt (C1)');
 
 SELECT pg_temp.trip('ws', 3, 'window_seat', 'solo');
 SELECT ok(pg_temp.n('ws', 'ws_quest') >= 2 AND pg_temp.n('ws', 'ws_quest') = pg_temp.n('ws', 'journal_prompt'),
           'Window Seat: a quest and a journal prompt each Trip Season day (R-351)');
 
-SELECT pg_temp.trip('off', 4, 'trip', 'offline');
+SELECT pg_temp.trip('off', 4, 'window_seat', 'offline');
 SELECT is(pg_temp.n('off', 'airport_mission') + pg_temp.n('off', 'surprise_drop') + pg_temp.n('off', 'showcase'), 0,
           'off-app play gets cards but no scored items (R-006)');
 

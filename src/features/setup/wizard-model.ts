@@ -23,7 +23,7 @@ type DraftFields = {
   startDate: string;
   endDate: string;
   vibe: "family" | "chill" | "party";
-  /** Solo only: "What kind of traveler are you?" (R-351), up to 2. */
+  /** Solo and Window Seat crews: "What kind of traveler?" (R-351), up to 2 (asksTravelerType). */
   travelerTypes: TravelerType[];
   hasMinors: boolean;
   tripTz: string | null;
@@ -67,6 +67,17 @@ export const travelerTypeIds = [
 export type TravelerType = (typeof travelerTypeIds)[number];
 export const maxTravelerTypes = 2;
 
+/** Who is asked "What kind of traveler?": solo players (1–2, required, R-351) and a Window Seat crew
+ * (0–2, optional, Dec 2026 add-on: the Captain picks for the trip). Other crews aren't asked. */
+export const asksTravelerType = (d: SetupDraft) =>
+  d.playMode === "solo" || (d.room === "window_seat" && d.playMode === "crew");
+export const needsTravelerType = (d: SetupDraft) => d.playMode === "solo";
+
+/** First names a Captain can add for friends off the app (R-006: kept on this phone only): the room's
+ * crew size less the Captain, 10 at most. Window Seat is "up to 4 total, incl. the creator" (p.5). */
+export const offlineFriendLimit = (room: RoomId | null | undefined) =>
+  Math.min(10, (room ? rooms[room].maxCrew : 11) - 1);
+
 /** The screens this room and mode go through, in order. */
 export function stepsFor(draft: SetupDraft): Step[] {
   if (draft.room === "game_night") return [0, 5]; // instant: just "Who's playing?" (M2-14)
@@ -85,6 +96,22 @@ export function prevStep(draft: SetupDraft, step: Step): Step {
 export const hasCallNights = (d: SetupDraft) =>
   d.playMode === "crew" && !!d.room && rooms[d.room].maxCallNights > 0;
 
+/** A new call night can be added: Pre-Flight isn't skipped and has 2+ days (Dec 2026 add-on). */
+export const canAddCallNight = (d: SetupDraft) =>
+  hasCallNights(d) &&
+  !d.preflightSkipped &&
+  (d.preflightDays ?? 0) >= rooms[d.room!].callNightMinPreFlightDays;
+
+/** What a live trip has saved, for Captain tools (see SavedPreflight). */
+export const savedPreflight = (
+  trip: { preflight_days: number; preflight_skipped: boolean },
+  nights: { starts_at: string }[],
+): SavedPreflight => ({
+  preflightDays: trip.preflight_days,
+  preflightSkipped: trip.preflight_skipped,
+  callNights: nights.map((n) => Date.parse(n.starts_at)),
+});
+
 export type Problem =
   | "room"
   | "mode"
@@ -100,6 +127,7 @@ export type Problem =
   | "travelerType"
   | "tripTz"
   | "preflight"
+  | "callNightMinDays"
   | "callNightTime"
   | "callNightWindow"
   | "callNightPast"
@@ -127,7 +155,15 @@ export function lengthProblem(
   return days > room.mainDays.max || days < room.mainDays.min ? "tooLong" : null;
 }
 
-export type Context = { homeTz: string; now: number };
+/** What a live trip already has saved, when Captain tools edit it with the wizard's checks. A
+ * Pre-Flight length or call night saved under the older rules (8–10 days, a call night on a 1-day
+ * Pre-Flight) stays valid until the Captain changes it; the server keeps the same rule. */
+export type SavedPreflight = {
+  preflightDays: number;
+  preflightSkipped: boolean;
+  callNights: number[];
+};
+export type Context = { homeTz: string; now: number; saved?: SavedPreflight | undefined };
 export const today = (ctx: Context) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: ctx.homeTz }).format(new Date(ctx.now));
 
@@ -156,15 +192,33 @@ export function problem(draft: SetupDraft, step: Step, ctx: Context): Problem | 
     if (lengthProblem(room, draft.startDate, draft.endDate) === "tooLong") return "tooLong";
     if (draft.hasMinors && draft.vibe === "party") return "minorsParty";
     const types = draft.travelerTypes?.length ?? 0;
-    if (draft.playMode === "solo" && (types < 1 || types > maxTravelerTypes)) return "travelerType";
+    if (
+      asksTravelerType(draft) &&
+      (types > maxTravelerTypes || (needsTravelerType(draft) && types < 1))
+    )
+      return "travelerType";
     if (!room.atHome && !draft.tripTz) return "tripTz";
     return null;
   }
   if (step === 3) {
     const pre = draft.preflightDays ?? 0;
-    if (!draft.preflightSkipped && (pre < 0 || pre > room.preFlightDays.max)) return "preflight";
+    const skipped = !!draft.preflightSkipped;
+    const saved = ctx.saved;
+    const unchanged = !!saved && saved.preflightDays === pre && saved.preflightSkipped === skipped;
+    // 1–7 days or Skip (Dec 2026 add-on); a length saved earlier stays until it's changed.
+    if (!skipped && !unchanged && (pre < room.preFlightDays.min || pre > room.preFlightDays.max))
+      return "preflight";
     const nights = hasCallNights(draft) ? (draft.callNights ?? []) : [];
     if (nights.length > room.maxCallNights) return "tooManyCallNights";
+    // A call night needs 2+ Pre-Flight days. One saved earlier stays while the length is unchanged.
+    if (nights.length && (skipped ? 0 : pre) < room.callNightMinPreFlightDays) {
+      const kept = new Set(saved?.callNights ?? []);
+      const isNew = (n: CallNightDraft) =>
+        !isDate(n.date) ||
+        !isTime(n.time) ||
+        !kept.has(zonedInstant(n.date, minutes(n.time), ctx.homeTz));
+      if (!unchanged || nights.some(isNew)) return "callNightMinDays";
+    }
     const window = preflightWindow(draft, ctx.homeTz);
     for (const n of nights) {
       if (!isDate(n.date) || !isTime(n.time)) return "callNightTime";
@@ -246,7 +300,7 @@ export function toSetupPayload(draft: SetupDraft, ctx: Context & { destination: 
     startDate: start,
     endDate: gameNight ? start : draft.endDate,
     vibe: draft.vibe ?? "chill",
-    travelerTypes: draft.playMode === "solo" ? (draft.travelerTypes ?? []) : [],
+    travelerTypes: asksTravelerType(draft) ? (draft.travelerTypes ?? []) : [],
     hasMinors: !!draft.hasMinors,
     preflightDays: draft.preflightSkipped ? 0 : (draft.preflightDays ?? 0),
     preflightSkipped: !!draft.preflightSkipped,
@@ -306,7 +360,10 @@ export function tripToDraft(
     startDate: trip.start_date,
     endDate: trip.end_date,
     preflightDays: trip.preflight_days,
-    preflightSkipped: trip.preflight_skipped,
+    // 0 days saved without the Skip flag (the older 0–10 rule, or a direct call) is no Pre-Flight on
+    // the server (trips_room_rules: "0 days = none / Skip"), so Captain tools show it as Skip.
+    preflightSkipped:
+      trip.preflight_skipped || (trip.preflight_days === 0 && rooms[room].preFlightDays.skippable),
     tripTz: trip.trip_timezone,
     callNights: nights
       .filter((n) => Date.parse(n.starts_at) > Date.now())

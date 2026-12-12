@@ -235,6 +235,98 @@ export type Database = {
           },
         ];
       };
+      answer_card_answers: {
+        Row: {
+          body: string;
+          created_at: string;
+          day: string;
+          id: string;
+          prompt: string;
+          schedule_id: string;
+          trip_id: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          body: string;
+          created_at?: string;
+          day: string;
+          id?: string;
+          prompt: string;
+          schedule_id: string;
+          trip_id: string;
+          user_id: string;
+        };
+        Update: {
+          body?: string;
+          created_at?: string;
+          day?: string;
+          id?: string;
+          prompt?: string;
+          schedule_id?: string;
+          trip_id?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "answer_card_answers_schedule_id_fkey";
+            columns: ["schedule_id"];
+            isOneToOne: true;
+            referencedRelation: "trip_schedule";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "answer_card_answers_trip_id_fkey";
+            columns: ["trip_id"];
+            isOneToOne: false;
+            referencedRelation: "trips";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      answer_card_reactions: {
+        Row: {
+          answer_id: string;
+          created_at: string;
+          emoji: string;
+          trip_id: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          answer_id: string;
+          created_at?: string;
+          emoji: string;
+          trip_id: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          answer_id?: string;
+          created_at?: string;
+          emoji?: string;
+          trip_id?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "answer_card_reactions_answer_id_fkey";
+            columns: ["answer_id"];
+            isOneToOne: false;
+            referencedRelation: "answer_card_answers";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "answer_card_reactions_trip_id_fkey";
+            columns: ["trip_id"];
+            isOneToOne: false;
+            referencedRelation: "trips";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       app_admins: {
         Row: {
           created_at: string;
@@ -858,6 +950,7 @@ export type Database = {
           insight: string | null;
           items: string[];
           kind: string;
+          layer: string | null;
           locale: string;
           min_age: number;
           modes: string[];
@@ -866,6 +959,7 @@ export type Database = {
           rooms: string[];
           source: string;
           source_ref: string;
+          task_type: string | null;
           title: string | null;
           updated_at: string;
           vibe: string | null;
@@ -885,6 +979,7 @@ export type Database = {
           insight?: string | null;
           items?: string[];
           kind: string;
+          layer?: string | null;
           locale?: string;
           min_age?: number;
           modes: string[];
@@ -893,6 +988,7 @@ export type Database = {
           rooms: string[];
           source?: string;
           source_ref?: string;
+          task_type?: string | null;
           title?: string | null;
           updated_at?: string;
           vibe?: string | null;
@@ -911,6 +1007,7 @@ export type Database = {
           insight?: string | null;
           items?: string[];
           kind?: string;
+          layer?: string | null;
           locale?: string;
           min_age?: number;
           modes?: string[];
@@ -919,6 +1016,7 @@ export type Database = {
           rooms?: string[];
           source?: string;
           source_ref?: string;
+          task_type?: string | null;
           title?: string | null;
           updated_at?: string;
           vibe?: string | null;
@@ -1198,6 +1296,48 @@ export type Database = {
           },
           {
             foreignKeyName: "cost_shares_trip_id_fkey";
+            columns: ["trip_id"];
+            isOneToOne: false;
+            referencedRelation: "trips";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      crown_ties: {
+        Row: {
+          contenders: string[];
+          created_at: string;
+          decided_at: string | null;
+          decided_by: string | null;
+          points: number;
+          season: string;
+          trip_id: string;
+          winner_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          contenders: string[];
+          created_at?: string;
+          decided_at?: string | null;
+          decided_by?: string | null;
+          points: number;
+          season: string;
+          trip_id: string;
+          winner_id?: string | null;
+        };
+        Update: {
+          contenders?: string[];
+          created_at?: string;
+          decided_at?: string | null;
+          decided_by?: string | null;
+          points?: number;
+          season?: string;
+          trip_id?: string;
+          winner_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "crown_ties_trip_id_fkey";
             columns: ["trip_id"];
             isOneToOne: false;
             referencedRelation: "trips";
@@ -5317,6 +5457,58 @@ export type Database = {
           },
         ];
       };
+      teach_it_entries: {
+        Row: {
+          body: string;
+          created_at: string;
+          day: string;
+          id: string;
+          prompt: string;
+          schedule_id: string;
+          trip_id: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          body: string;
+          created_at?: string;
+          day: string;
+          id?: string;
+          prompt: string;
+          schedule_id: string;
+          trip_id: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          body?: string;
+          created_at?: string;
+          day?: string;
+          id?: string;
+          prompt?: string;
+          schedule_id?: string;
+          trip_id?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "teach_it_entries_schedule_id_fkey";
+            columns: ["schedule_id"];
+            isOneToOne: false;
+            referencedRelation: "trip_schedule";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "teach_it_entries_trip_id_fkey";
+            columns: ["trip_id"];
+            isOneToOne: false;
+            referencedRelation: "trips";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       trip_adult_activities: {
         Row: {
           alternative: string;
@@ -6526,6 +6718,7 @@ export type Database = {
           unlocked_by: string | null;
           updated_at: string;
           vibe: string;
+          wrapup_by_room: boolean;
         };
         ComputedFields: never;
         Insert: {
@@ -6603,6 +6796,7 @@ export type Database = {
           unlocked_by?: string | null;
           updated_at?: string;
           vibe?: string;
+          wrapup_by_room?: boolean;
         };
         Update: {
           a2e_room?: boolean;
@@ -6679,6 +6873,7 @@ export type Database = {
           unlocked_by?: string | null;
           updated_at?: string;
           vibe?: string;
+          wrapup_by_room?: boolean;
         };
         Relationships: [
           {
@@ -7058,6 +7253,52 @@ export type Database = {
           },
         ];
       };
+      ws_day_ratings: {
+        Row: {
+          created_at: string;
+          day: string;
+          rating: number;
+          schedule_id: string;
+          trip_id: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          day: string;
+          rating: number;
+          schedule_id: string;
+          trip_id: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          day?: string;
+          rating?: number;
+          schedule_id?: string;
+          trip_id?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ws_day_ratings_schedule_id_fkey";
+            columns: ["schedule_id"];
+            isOneToOne: true;
+            referencedRelation: "trip_schedule";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ws_day_ratings_trip_id_fkey";
+            columns: ["trip_id"];
+            isOneToOne: false;
+            referencedRelation: "trips";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -7098,6 +7339,7 @@ export type Database = {
           insight: string | null;
           items: string[];
           kind: string;
+          layer: string | null;
           locale: string;
           min_age: number;
           modes: string[];
@@ -7106,6 +7348,7 @@ export type Database = {
           rooms: string[];
           source: string;
           source_ref: string;
+          task_type: string | null;
           title: string | null;
           updated_at: string;
           vibe: string | null;
@@ -7164,6 +7407,7 @@ export type Database = {
           insight: string | null;
           items: string[];
           kind: string;
+          layer: string | null;
           locale: string;
           min_age: number;
           modes: string[];
@@ -7172,6 +7416,7 @@ export type Database = {
           rooms: string[];
           source: string;
           source_ref: string;
+          task_type: string | null;
           title: string | null;
           updated_at: string;
           vibe: string | null;
@@ -7221,6 +7466,22 @@ export type Database = {
       ai_reserve_server: {
         Args: { p_kind: string; p_trip: string; p_user: string };
         Returns: string;
+      };
+      answer_board: {
+        Args: { p_day: string; p_trip: string };
+        Returns: {
+          answer_id: string;
+          author_id: string;
+          author_name: string;
+          body: string;
+          hearts: number;
+          laughs: number;
+          mine: boolean;
+          my_reaction: string;
+          posted_at: string;
+          prompt: string;
+          reactions_open: boolean;
+        }[];
       };
       answer_daily: {
         Args: { p_choice?: number; p_item: string };
@@ -7378,6 +7639,10 @@ export type Database = {
         Args: { p_item: string; p_paid_cents: number; p_user: string };
         Returns: undefined;
       };
+      confirm_crown_tie: {
+        Args: { p_season: string; p_trip: string; p_winner: string };
+        Returns: undefined;
+      };
       confirm_departure: { Args: { p_trip: string }; Returns: undefined };
       confirm_game_nights: { Args: { p_option: number; p_trip: string }; Returns: undefined };
       content_feedback_summary: {
@@ -7389,6 +7654,21 @@ export type Database = {
           ups: number;
         }[];
       };
+      content_gen_begin: {
+        Args: { p_key: string; p_kind: string; p_trip: string; p_user: string };
+        Returns: Json;
+      };
+      content_gen_end: {
+        Args: {
+          p_key: string;
+          p_reason: string;
+          p_rejected: number;
+          p_status: string;
+          p_usage: string;
+        };
+        Returns: undefined;
+      };
+      content_gen_needs: { Args: { p_trip: string }; Returns: Json };
       create_at_home: {
         Args: { p_length: string; p_pack: string; p_start: string; p_tz: string; p_vibe: string };
         Returns: string;
@@ -7800,6 +8080,7 @@ export type Database = {
       };
       guide_publish: { Args: { p_on: boolean; p_trip: string }; Returns: undefined };
       guide_review: { Args: { p_action: string; p_item: string }; Returns: undefined };
+      heart_culture_postcard: { Args: { p_heart: boolean; p_token: string }; Returns: boolean };
       heart_photo: { Args: { p_on?: boolean; p_proof: string; p_trip: string }; Returns: boolean };
       hide_inspiration: { Args: { p_card: string }; Returns: undefined };
       home_day_action: {
@@ -8007,6 +8288,7 @@ export type Database = {
           wallet: number;
         }[];
       };
+      my_culture_postcard_heart: { Args: { p_token: string }; Returns: boolean };
       my_join_declines: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -8102,6 +8384,14 @@ export type Database = {
           destination: string;
           name: string;
           trip_id: string;
+        }[];
+      };
+      my_ws_ratings: {
+        Args: { p_trip: string };
+        Returns: {
+          day: string;
+          rating: number;
+          schedule_id: string;
         }[];
       };
       new_trip_code: { Args: Record<PropertyKey, never>; Returns: string };
@@ -8217,6 +8507,7 @@ export type Database = {
       };
       player_card_read: { Args: { p_trip: string; p_user: string }; Returns: Json };
       player_profile: { Args: { p_trip?: string; p_user: string }; Returns: Json };
+      post_answer_card: { Args: { p_body: string; p_item: string }; Returns: number };
       post_game_night_poll: { Args: { p_options: Json; p_trip: string }; Returns: undefined };
       post_live_vote: {
         Args: { p_kind: string; p_options: Json; p_prompt: string; p_trip: string; p_week: number };
@@ -8227,6 +8518,7 @@ export type Database = {
         Args: { p_date: string; p_photo: string; p_quest: number; p_trip: string };
         Returns: undefined;
       };
+      post_teach_it: { Args: { p_body: string; p_item: string }; Returns: number };
       postcard_info: { Args: { p_trip: string }; Returns: Json };
       postcard_ranking: {
         Args: { p_trip: string };
@@ -8343,6 +8635,8 @@ export type Database = {
         Args: { p_key: string; p_kind: string; p_text: string; p_trip: string; p_vote: number };
         Returns: undefined;
       };
+      rate_ws_day: { Args: { p_item: string; p_rating: number }; Returns: number };
+      react_answer: { Args: { p_answer: string; p_emoji: string }; Returns: undefined };
       reclaim_captain: { Args: { p_trip: string }; Returns: undefined };
       record_photo_safety: { Args: { p_flags: string[]; p_proof: string }; Returns: boolean };
       record_proof_check: {
@@ -8430,6 +8724,7 @@ export type Database = {
         Args: { p_rows: Json; p_trip: string; p_week: number };
         Returns: undefined;
       };
+      save_generated_content: { Args: { p_items: Json; p_key: string }; Returns: Json };
       save_push_subscription: {
         Args: { p_auth: string; p_endpoint: string; p_p256dh: string; p_user_agent?: string };
         Returns: undefined;
@@ -8789,6 +9084,19 @@ export type Database = {
         Returns: undefined;
       };
       take_over_captain: { Args: { p_trip: string }; Returns: undefined };
+      teach_it_board: {
+        Args: { p_day: string; p_trip: string };
+        Returns: {
+          author_id: string;
+          author_name: string;
+          body: string;
+          edited_at: string;
+          entry_id: string;
+          mine: boolean;
+          posted_at: string;
+          prompt: string;
+        }[];
+      };
       team_capacities: {
         Args: { p_trip: string };
         Returns: {

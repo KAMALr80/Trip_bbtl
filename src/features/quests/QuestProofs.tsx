@@ -21,6 +21,7 @@ import { ReportPhoto } from "@/features/moderation/ReportPhoto";
 import { useT } from "@/i18n";
 import { friendlyError } from "@/lib/friendly-error";
 import type { Member, TripWithRole } from "@/lib/trips";
+import { DayRating, QuickCards } from "./WindowSeatCards";
 
 const PROOF_KINDS = [
   "sealed_quest",
@@ -67,7 +68,18 @@ export function QuestProofs({
       i.user_id === userId &&
       (!i.closes_at || new Date(i.closes_at).getTime() > now),
   );
-  if (!items.length) return null;
+  // Window Seat's two quick cards for today (C2, Dec 2026), under the main card.
+  const quick = (schedule.data ?? [])
+    .filter(
+      (i) =>
+        i.kind === "ws_quick" &&
+        i.user_id === userId &&
+        i.is_open &&
+        new Date(i.opens_at).getTime() <= now &&
+        (!i.closes_at || new Date(i.closes_at).getTime() > now),
+    )
+    .sort((a, b) => a.slot.localeCompare(b.slot));
+  if (!items.length && !quick.length) return null;
   return (
     <section className="grid gap-3 mt-3" aria-label={t("quests.title")}>
       {items.map((item) => (
@@ -80,6 +92,9 @@ export function QuestProofs({
           viewOnly={viewOnly}
         />
       ))}
+      {quick.length > 0 && (
+        <QuickCards trip={trip} userId={userId} items={quick} viewOnly={viewOnly} />
+      )}
     </section>
   );
 }
@@ -143,6 +158,10 @@ function QuestCard({
           {item.closes_at && (
             <p className="text-xs mt-2">{t("quests.dueBy", { time: when(item.closes_at) })}</p>
           )}
+          {/* Dec 2026 add-on: with no call night, Quest 1 is presented at the crowning night. */}
+          {item.kind === "sealed_quest" && item.slot === "finale" && trip.play_mode !== "solo" && (
+            <p className="text-xs mt-1">{t("quests.finaleHint")}</p>
+          )}
           {item.kind === "trip_quest" && !viewOnly && (
             <Button
               variant="outline"
@@ -155,6 +174,7 @@ function QuestCard({
               {share.data ? t("quests.keepSecret") : t("quests.share")}
             </Button>
           )}
+          {item.kind === "ws_quest" && <DayRating trip={trip} item={item} viewOnly={viewOnly} />}
           {pending && !proof ? (
             <p className="text-sm font-bold mt-3" role="status">
               {t("offline.waiting")}

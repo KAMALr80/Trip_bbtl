@@ -695,7 +695,7 @@ function EnginePlayHub(props: Props) {
               {local
                 ? trip.play_arrangement === "solo"
                   ? "Solo journey"
-                  : `${readOfflineRoster(trip.id).length || 1} playing`
+                  : `${readOfflineRoster(trip.id).length + (trip.room === "window_seat" ? 1 : 0) || 1} playing`
                 : `${displayPoints} pts`}
             </strong>
             <small>
@@ -744,7 +744,9 @@ function EnginePlayHub(props: Props) {
               </strong>
             </div>
           )}
-          {onlineGroup && (
+          {/* C1 (Dec 2026): a solo player (Window Seat solo too) sees their own points by source,
+              Surprise Drops included. */}
+          {(onlineGroup || trip.play_mode === "solo") && (
             <Button
               variant="ghost"
               className="play-breakdown"
@@ -946,7 +948,7 @@ function PhasePage(
           icon={<Users />}
           tone="gold"
           title="One-phone progress"
-          line={`${readOfflineRoster(trip.id).length || "Add"} players · saved only on this phone`}
+          line={`${readOfflineRoster(trip.id).length + (trip.room === "window_seat" ? 1 : 0) || "Add"} players · saved only on this phone`}
           pill="Local"
           onClick={() => onDetail("offline-night")}
         />
@@ -1303,6 +1305,7 @@ function PlayDetail(
   },
 ) {
   const { detail, trip, members, cards, userId, viewOnly, onBack } = props;
+  const t = useT();
   const livePhase = hubPhase(useTripPhase(trip));
   if (detail === "arcade")
     return (
@@ -1321,6 +1324,11 @@ function PlayDetail(
           destination={trip.destination}
           games={nightGames}
           onExit={onBack}
+          windowSeatHost={
+            trip.room === "window_seat"
+              ? playerName(cards, members, userId, t("gameNight.host"))
+              : undefined
+          }
         />
       </div>
     );

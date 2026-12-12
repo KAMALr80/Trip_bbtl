@@ -12,12 +12,12 @@
 
 | | public | trip_private |
 |---|---|---|
-| Tables | 161 | 16 |
+| Tables | 166 | 18 |
 | Views | 0 | 0 |
-| Functions | 374 | 520 |
+| Functions | 388 | 537 |
 | Triggers | 5 | 53 |
 
-Objects (re)defined in 5 or more migrations: **22**. This is why the snapshot, not the migration history, is the reference (gotcha G5).
+Objects (re)defined in 5 or more migrations: **26**. This is why the snapshot, not the migration history, is the reference (gotcha G5).
 
 ## Security checks
 
@@ -118,11 +118,11 @@ are still found.
 - `unlock_trip(p_trip uuid, p_headcount integer)`
 - `weekly_question_status(p_trip uuid)`
 
-### Public tables/views not referenced by name in `src/`: 95
+### Public tables/views not referenced by name in `src/`: 98
 
 Usually fine: most are read and written only through `trip_private` functions.
 
-`account_consents`, `admin_actions`, `age_guesses`, `ai_credit_purchases`, `app_admins`, `app_settings`, `at_home_answers`, `at_home_votes`, `beta_access`, `beta_codes`, `bug_issues`, `content_feedback`, `content_items`, `cost_log`, `culture_exp_hidden`, `culture_exp_likes`, `culture_layer_stamps`, `culture_quest_answers`, `culture_quest_players`, `culture_quest_sessions`, `culture_showcase_ballots`, `culture_showcase_rewards`, `culture_showcase_viewers`, `day_votes`, `experience_previews`, `game_format_prompts`, `game_night_card_skips`, `game_night_flow`, `game_night_moments`, `game_night_polls`, `game_night_reactions`, `game_night_turns`, `game_night_votes`, `game_pick_log`, `game_scores`, `home_day_results`, `home_day_sessions`, `junkie_ranks`, `live_award_votes`, `live_presents`, `live_vote_ballots`, `live_votes`, `mission_claims`, `mission_votes`, `moderation_log`, `notification_prefs`, `notification_queue`, `passport_progress`, `photo_moderation`, `photo_moderation_reports`, `photo_purge_log`, `photo_removed`, `player_birthdays`, `player_private`, `postcard_choices`, `postcard_hearts`, `preview_hidden`, `price_rules`, `proof_votes`, `push_subscriptions`, `quest_challenges`, `quest_thumbs`, `room_blocks`, `room_requests`, `sealed_quests`, `season_quests`, `season_settings`, `secret_missions`, `security_missions`, `skip_passes`, `solo_quests`, `stamp_settings`, `trip_adult_activities`, `trip_adult_approvals`, `trip_adult_settings`, `trip_crownings`, `trip_day_games`, `trip_day_trivia_keys`, `trip_deletion_log`, `trip_item_alternatives`, `trip_role_changes`, `trip_schedule`, `trip_season_finds`, `trip_season_games`, `trip_season_reveals`, `trip_team_members`, `trip_teams`, `trivia_answers`, `user_badges`, `user_blocks`, `user_credits`, `waitlist`, `weekly_answer_votes`, `weekly_answers`, `weekly_questions`
+`account_consents`, `admin_actions`, `age_guesses`, `ai_credit_purchases`, `answer_card_answers`, `answer_card_reactions`, `app_admins`, `app_settings`, `at_home_answers`, `at_home_votes`, `beta_access`, `beta_codes`, `bug_issues`, `content_feedback`, `cost_log`, `culture_exp_hidden`, `culture_exp_likes`, `culture_layer_stamps`, `culture_quest_answers`, `culture_quest_players`, `culture_quest_sessions`, `culture_showcase_ballots`, `culture_showcase_rewards`, `culture_showcase_viewers`, `day_votes`, `experience_previews`, `game_format_prompts`, `game_night_card_skips`, `game_night_flow`, `game_night_moments`, `game_night_polls`, `game_night_reactions`, `game_night_turns`, `game_night_votes`, `game_pick_log`, `game_scores`, `home_day_results`, `home_day_sessions`, `junkie_ranks`, `live_award_votes`, `live_presents`, `live_vote_ballots`, `live_votes`, `mission_claims`, `mission_votes`, `moderation_log`, `notification_prefs`, `notification_queue`, `passport_progress`, `photo_moderation`, `photo_moderation_reports`, `photo_purge_log`, `photo_removed`, `player_birthdays`, `player_private`, `postcard_choices`, `postcard_hearts`, `preview_hidden`, `price_rules`, `proof_votes`, `push_subscriptions`, `quest_challenges`, `quest_thumbs`, `room_blocks`, `room_requests`, `sealed_quests`, `season_quests`, `season_settings`, `secret_missions`, `security_missions`, `skip_passes`, `solo_quests`, `stamp_settings`, `teach_it_entries`, `trip_adult_activities`, `trip_adult_approvals`, `trip_adult_settings`, `trip_crownings`, `trip_day_games`, `trip_day_trivia_keys`, `trip_deletion_log`, `trip_item_alternatives`, `trip_role_changes`, `trip_schedule`, `trip_season_finds`, `trip_season_games`, `trip_season_reveals`, `trip_team_members`, `trip_teams`, `trivia_answers`, `user_badges`, `user_blocks`, `user_credits`, `waitlist`, `weekly_answer_votes`, `weekly_answers`, `weekly_questions`, `ws_day_ratings`
 
 ## Tables
 
@@ -134,6 +134,8 @@ Usually fine: most are read and written only through `trip_private` functions.
 | public | `ai_credit_purchases` | table | ✅ | 1 | — | 0 |
 | public | `ai_usage` | table | ✅ | 1 | — | 1 |
 | public | `airport_claims` | table | ✅ | 1 | — | 1 |
+| public | `answer_card_answers` | table | ✅ | 0 | — | 0 |
+| public | `answer_card_reactions` | table | ✅ | 0 | — | 0 |
 | public | `app_admins` | table | ✅ | 1 | — | 0 |
 | public | `app_settings` | table | ✅ | 2 | — | 0 |
 | public | `at_home_activities` | table | ✅ | 1 | ALL | 1 |
@@ -150,7 +152,7 @@ Usually fine: most are read and written only through `trip_private` functions.
 | public | `call_nights` | table | ✅ | 1 | — | 1 |
 | public | `checkin_responses` | table | ✅ | 1 | — | 1 |
 | public | `content_feedback` | table | ✅ | 1 | ALL | 0 |
-| public | `content_items` | table | ✅ | 0 | — | 0 |
+| public | `content_items` | table | ✅ | 0 | — | 1 |
 | public | `content_seen` | table | ✅ | 1 | ALL | 2 |
 | public | `content_topups` | table | ✅ | 1 | ALL | 1 |
 | public | `content_variants` | table | ✅ | 1 | ALL | 2 |
@@ -158,6 +160,7 @@ Usually fine: most are read and written only through `trip_private` functions.
 | public | `cost_log` | table | ✅ | 1 | — | 0 |
 | public | `cost_notes` | table | ✅ | 1 | — | 1 |
 | public | `cost_shares` | table | ✅ | 1 | — | 1 |
+| public | `crown_ties` | table | ✅ | 1 | — | 1 |
 | public | `cultural_inspirations` | table | ✅ | 4 | DELETE,INSERT,UPDATE | 4 |
 | public | `culture_exp_days` | table | ✅ | 1 | — | 1 |
 | public | `culture_exp_hidden` | table | ✅ | 1 | — | 0 |
@@ -250,6 +253,7 @@ Usually fine: most are read and written only through `trip_private` functions.
 | public | `solo_quests` | table | ✅ | 1 | — | 0 |
 | public | `song_discs` | table | ✅ | 1 | — | 1 |
 | public | `stamp_settings` | table | ✅ | 1 | — | 0 |
+| public | `teach_it_entries` | table | ✅ | 0 | — | 0 |
 | public | `trip_adult_activities` | table | ✅ | 1 | — | 0 |
 | public | `trip_adult_approvals` | table | ✅ | 1 | — | 0 |
 | public | `trip_adult_settings` | table | ✅ | 1 | — | 0 |
@@ -289,10 +293,13 @@ Usually fine: most are read and written only through `trip_private` functions.
 | public | `weekly_questions` | table | ✅ | 1 | — | 0 |
 | public | `window_guide_items` | table | ✅ | 1 | — | 1 |
 | public | `wrapup_answers` | table | ✅ | 1 | — | 1 |
+| public | `ws_day_ratings` | table | ✅ | 0 | — | 0 |
 | trip_private | `ai_guard_log` | table | ❌ | 0 | — | — |
 | trip_private | `code_attempts` | table | ❌ | 0 | — | — |
+| trip_private | `content_gen_runs` | table | ❌ | 0 | — | — |
 | trip_private | `cron_endpoints` | table | ❌ | 0 | — | — |
 | trip_private | `cron_keys` | table | ❌ | 0 | — | — |
+| trip_private | `culture_postcard_hearts` | table | ✅ | 0 | — | — |
 | trip_private | `inspiration_moderation` | table | ❌ | 0 | — | — |
 | trip_private | `join_declines` | table | ✅ | 0 | — | — |
 | trip_private | `join_names` | table | ✅ | 0 | — | — |
@@ -316,8 +323,10 @@ Usually fine: most are read and written only through `trip_private` functions.
 | `trip_private.spin_next_game` | 7 | `20261005031128_e385e871-ecf2-484d-93d3-f31b7c53416d.sql` |
 | `trip_private.night_flow_action` | 7 | `20261002104152_3d89b803-5e0f-4b61-83ee-36c93a8a0e03.sql` |
 | `trip_private.approve_member` | 7 | `20261108110000_join_decline_notice.sql` |
+| `trip_private.pick_content` | 6 | `20261213130000_ai_content_generation.sql` |
 | `trip_private.mission_action` | 6 | `20261006024714_82adb54f-0d8b-4207-84a6-7b7909b4eb72.sql` |
 | `trip_private.game_stamps` | 6 | `20261002064146_d6694141-2653-428c-9c3f-fa6bbc1b46bc.sql` |
+| `trip_private.desired_schedule_core` | 6 | `20261213120000_show_culture_teach_it.sql` |
 | `trip_private.trip_invite_preview` | 5 | `20261004085445_83e7b819-adbc-43ef-bd6c-74f933e72093.sql` |
 | `trip_private.sync_passport` | 5 | `20261102110000_m5_passport.sql` |
 | `trip_private.set_my_dob` | 5 | `20261104100000_m6_age_rules.sql` |
@@ -329,7 +338,9 @@ Usually fine: most are read and written only through `trip_private` functions.
 | `trip_private.guard_auth_signup_age` | 5 | `20261104100000_m6_age_rules.sql` |
 | `trip_private.game_rooms` | 5 | `20261003073655_1047ce89-63b5-46bc-a963-8fd5e56bf189.sql` |
 | `trip_private.end_trip` | 5 | `20261002104152_3d89b803-5e0f-4b61-83ee-36c93a8a0e03.sql` |
+| `trip_private.crown_season` | 5 | `20261212120000_crown_tie_rock_paper_scissors.sql` |
 | `trip_private.confirm_departure` | 5 | `20261026110000_m2_limits_co_captain.sql` |
+| `trip_private.answer_daily` | 5 | `20261213160000_audit_answer_daily_race.sql` |
 | `trip_private.a2c_quest_card` | 5 | `20261005154608_2f973bc7-77b7-40da-9899-bca1c775affe.sql` |
 | `public.player_card_read` | 5 | `20261005165113_f9cb8cc5-69d9-4f50-9a90-bb16cf47df57.sql` |
 

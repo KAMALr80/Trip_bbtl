@@ -2,12 +2,15 @@
 // Bingo and Scavenger take a photo per square / find; Speed and Photo take one. The crew (and the
 // AI check, Q3) approve the photos, and the points are written when the drop closes (10–33, Q4).
 // Instead of photos a player can present it live at the next Game Night Live: a 👍 there = 10.
+// C1 (Dec 2026): every Trip Season room gets drops, at-home rooms Bingo and Scavenger only (done at home,
+// in the neighborhood or at a local store). Solo players' photos count on the honor system (no Crew Check).
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { openItem, useMySchedule, type ScheduleItem } from "@/data/daily";
 import { usePendingAction } from "@/data/offline/outbox";
 import { useClaimDropLive, useMyProofs, useSubmitDropProof, type Proof } from "@/data/proofs";
 import { useMinute } from "@/features/play/PhaseNotice";
+import { roomOf } from "@/features/trip/rooms";
 import { useT } from "@/i18n";
 import { confirmInApp } from "@/lib/confirm";
 import { friendlyError } from "@/lib/friendly-error";
@@ -40,6 +43,8 @@ export function SurpriseDrop({
   const proofs = useMyProofs(trip.id);
   const claim = useClaimDropLive(trip.id);
   const drop = openItem(schedule.data, "surprise_drop", now);
+  const home = roomOf(trip.room).atHome;
+  const solo = trip.play_mode === "solo";
   // Founder review: Bingo and the other drop games live on Play in Trip Season (R-342), but nothing
   // showed there until a drop opened. The next one is sealed: its day stays a surprise.
   if (!drop)
@@ -48,7 +53,17 @@ export function SurpriseDrop({
         <p className="text-xs font-bold uppercase text-muted-foreground">
           {t("drops.nextTitle")} · {t("drops.sealed")}
         </p>
-        <p className="text-sm mt-1">{t("drops.nextLine")}</p>
+        <p className="text-sm mt-1">
+          {t(
+            home
+              ? solo
+                ? "drops.nextLineHomeSolo"
+                : "drops.nextLineHome"
+              : solo
+                ? "drops.nextLineSolo"
+                : "drops.nextLine",
+          )}
+        </p>
       </section>
     ) : null;
   const game = (drop.variant ?? "photo") as Game;
@@ -95,8 +110,10 @@ export function SurpriseDrop({
           />
         ))}
       </ul>
-      <p className="text-xs text-muted-foreground mt-2">{t("drops.scored")}</p>
-      {!viewOnly && trip.play_mode !== "solo" && mine.length === 0 && (
+      <p className="text-xs text-muted-foreground mt-2">
+        {t(solo ? "drops.scoredSolo" : "drops.scored")}
+      </p>
+      {!viewOnly && !solo && mine.length === 0 && (
         <div className="mt-2">
           <Button
             variant="outline"
@@ -163,7 +180,11 @@ function DropPart({
     return (
       <li className="rounded-md border p-2 text-xs">
         {many && <span className="block font-semibold">{label}</span>}
-        {proof.crew_status === "waiting" ? t("drops.sent") : t("drops.approved")}
+        {proof.crew_status === "waiting"
+          ? t("drops.sent")
+          : proof.crew_status === "not_needed"
+            ? t("drops.done")
+            : t("drops.approved")}
       </li>
     );
   return (

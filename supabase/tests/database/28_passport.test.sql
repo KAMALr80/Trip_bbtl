@@ -36,7 +36,7 @@ BEGIN
   WHERE id = v;
   INSERT INTO ids VALUES (p_key, v);
 END $$;
-SELECT pg_temp.trip('tx', 'trip', 'solo', 'USA', 'Texas');
+SELECT pg_temp.trip('tx', 'window_seat', 'solo', 'USA', 'Texas');
 SELECT pg_temp.trip('ca', 'trip', 'crew', 'United States', 'California');
 SELECT pg_temp.trip('jp', 'trip', 'crew', 'Japan', NULL);
 SELECT pg_temp.trip('ws', 'window_seat', 'crew', 'Mexico', NULL);
